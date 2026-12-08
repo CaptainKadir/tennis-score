@@ -6,7 +6,7 @@ import soundfile as sf
 from kokoro_onnx import Kokoro
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-model, voices = sys.argv[1:3]
+model, voices, *only = sys.argv[1:]   # optional trailing voice ids limit which voices are generated
 js = "import {CLIP_TEXT} from './app/calls.js'; import {VOICE_OPTIONS} from './app/voices.js'; console.log(JSON.stringify({t: CLIP_TEXT, v: VOICE_OPTIONS.map(x => x.id)}))"
 data = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], cwd=root, capture_output=True, text=True, check=True).stdout)
 # Brand names read by IPA so the model does not guess (Kokoro phoneme alphabet).
@@ -19,7 +19,7 @@ def trim(x, rate, thresh=0.01, pad=0.03):
     return x[a:b]
 
 k = Kokoro(model, voices)
-for v in data['v']:
+for v in (only or data['v']):
     lang = 'en-gb' if v.startswith('b') else 'en-us'
     outdir = os.path.join(root, 'app', 'clips', v); os.makedirs(outdir, exist_ok=True)
     for cid, text in data['t'].items():

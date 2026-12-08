@@ -4,6 +4,8 @@ export const VOICE_OPTIONS = [
   { id: 'bm_george', label: 'George (British, male)' },
   { id: 'bf_isabella', label: 'Isabella (British, female)' },
   { id: 'af_nicole', label: 'Nicole (American, female)' },
+  { id: 'bm_daniel', label: 'Daniel (British, male)' },
+  { id: 'bm_lewis', label: 'Lewis (British, male)' },
 ];
 export const DEFAULT_VOICE = 'bf_emma';
 export const validVoice = id => VOICE_OPTIONS.some(v => v.id === id);
