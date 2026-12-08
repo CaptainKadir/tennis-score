@@ -37,23 +37,36 @@ function resumeSilence() {
   loopEl.play().catch(e => emit({ audio: 'error', error: 'resume: ' + e }));
 }
 
+let playingClip = false;
+let callError = false;
+
+function finishCall() {
+  playingClip = false;
+  if (!callError && status.error) emit({ error: null }); // only a fully clean call clears an error
+  if (PLAYBACK_MODE === 'swap') resumeSilence();
+}
+
 function next(t) {
   if (t !== token) return;
   const id = queue.shift();
-  if (id === undefined) { if (PLAYBACK_MODE === 'swap') resumeSilence(); return; }
+  if (id === undefined) { finishCall(); return; }
+  playingClip = true;
   const el = PLAYBACK_MODE === 'swap' ? loopEl : voiceEl;
   if (PLAYBACK_MODE === 'swap') el.loop = false;
-  el.onended = () => next(t);
-  el.onerror = () => { emit({ audio: 'error', error: `clip failed: ${id}` }); next(t); };
+  let handled = false;                       // advance at most once per clip
+  const advance = () => { if (handled || t !== token) return; handled = true; next(t); };
+  const fail = msg => { if (t !== token) return; callError = true; emit({ audio: 'error', error: msg }); advance(); };
+  el.onended = advance;
+  el.onerror = () => fail(`clip failed: ${id}`);
   el.src = `clips/${id}.m4a`;
-  el.play().then(() => { if (status.error) emit({ audio: 'playing', error: null }); })
-    .catch(e => { emit({ audio: 'error', error: `play ${id}: ${e}` }); next(t); });
+  el.play().catch(e => { if (e && e.name === 'AbortError') return; fail(`play ${id}: ${e}`); });
 }
 
 // Cancels whatever is playing or queued and plays these clips in order.
 export function playClips(ids) {
   if (!started) return;
   token += 1;
+  callError = false;
   queue = [...ids];
   next(token);
 }
@@ -72,15 +85,20 @@ export async function startAudio(handlers) {
   silentUrl = makeSilentWav();
   loopEl = new Audio();
   voiceEl = new Audio();
-  loopEl.addEventListener('pause', () => emit({ audio: 'paused' }));
+  loopEl.addEventListener('pause', () => {
+    emit({ audio: 'paused' });
+    if (!playingClip) loopEl.play().catch(e => emit({ error: 'restart loop: ' + e })); // OS paused the keep-alive loop
+  });
   loopEl.addEventListener('play', () => emit({ audio: 'playing' }));
   loopEl.src = silentUrl;
   loopEl.loop = true;
   try { await loopEl.play(); emit({ audio: 'playing', error: null }); }
-  catch (e) { emit({ audio: 'error', error: 'start: ' + e }); }
+  catch (e) { if (e && e.name !== 'AbortError') emit({ audio: 'error', error: 'start: ' + e }); }
   await acquireWake();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && (!wake || wake.released)) acquireWake();
+    if (document.visibilityState !== 'visible') return;
+    if (!wake || wake.released) acquireWake();
+    if (loopEl.paused && !playingClip) loopEl.play().catch(() => {});
   });
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
