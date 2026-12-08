@@ -30,15 +30,15 @@ test('tiebreak 6th point has no change-ends call', () => {
 });
 test('game won, winner games first', () => {
   const m = games(newMatch(), [0, 1, 0, 0]); // 3-1, total 4 so no change of ends
-  assert.deepEqual(callFor(m), ['game', 'player-one', 'games', 'n3', 'n1', 'player-one', 'to-serve']);
+  assert.deepEqual(callFor(m), ['game', 'player-one', 'games', 'n3', 'n1']);
 });
 test('game won on odd total has no change-ends call', () => {
   const m = game(newMatch(), 1);
-  assert.deepEqual(callFor(m), ['game', 'player-two', 'games', 'n1', 'n0', 'player-two', 'to-serve']);
+  assert.deepEqual(callFor(m), ['game', 'player-two', 'games', 'n1', 'n0']);
 });
 test('set won, sets winner first', () => {
   const m = games(newMatch(), Array(6).fill(0));
-  assert.deepEqual(callFor(m), ['set', 'player-one', 'sets', 'n1', 'n0', 'player-one', 'to-serve']);
+  assert.deepEqual(callFor(m), ['set', 'player-one', 'sets', 'n1', 'n0']);
 });
 test('match won', () => {
   const m = games(newMatch({ ...defaultSettings, sets: 1 }), Array(6).fill(1));
@@ -65,15 +65,15 @@ test('score is read server first when player two serves', () => {
 });
 test('games are read server first: the next server\'s games come first', () => {
   const m = games(newMatch(), [1, 1, 1]); // P2 leads 3-0; after 3 games P2 serves
-  assert.deepEqual(callFor(m), ['game', 'player-two', 'games', 'n3', 'n0', 'player-two', 'to-serve']);
+  assert.deepEqual(callFor(m), ['game', 'player-two', 'games', 'n3', 'n0']);
 });
 test('after the server holds, the new server\'s (smaller) games are read first', () => {
   const m = game(newMatch(), 0); // P1 held; P2 serves next
-  assert.deepEqual(callFor(m), ['game', 'player-one', 'games', 'n0', 'n1', 'player-two', 'to-serve']);
+  assert.deepEqual(callFor(m), ['game', 'player-one', 'games', 'n0', 'n1']);
 });
-test('tiebreak announces the new server when serve changes', () => {
+test('tiebreak point call has no server announcement when serve changes', () => {
   const m = scorePoint(toTiebreak(), 0);
-  assert.deepEqual(callFor(m), ['n0', 'n1', 'player-two', 'to-serve']);
+  assert.deepEqual(callFor(m), ['n0', 'n1']);
 });
 test('every id in a random 500-point match exists in CLIP_TEXT', () => {
   let seed = 12345;

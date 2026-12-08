@@ -11,14 +11,13 @@ export const CLIP_TEXT = {
   'game-set-match': 'Game, set, match,',
   'player-one': 'Player one', 'player-two': 'Player two',
   undo: 'Undo', ready: 'Ready',
-  'to-serve': 'to serve',
+
   ...Object.fromEntries(NUMBER_WORDS.map((w, i) => [`n${i}`, w])),
 };
 
 const player = side => (side === 0 ? 'player-one' : 'player-two');
 const num = n => `n${Math.min(n, 20)}`;
 
-const toServe = m => [player(m.server), 'to-serve'];
 
 function scoreCall(match) {
   const g = gameState(match);
@@ -47,9 +46,6 @@ export function callFor(match) {
   } else {
     ids = scoreCall(match);
   }
-  const prev = match.history[match.history.length - 1];
-  const serverChanged = e.type !== 'point' || (prev && prev.server !== match.server);
-  if (serverChanged) ids.push(...toServe(match));
   return ids;
 }
 
