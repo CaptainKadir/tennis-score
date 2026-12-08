@@ -1,0 +1,12 @@
+samantha|Samantha
+daniel|Daniel
+karen|Karen
+moira|Moira
+tessa|Tessa
+reed-english-us|Reed (English (US))
+eddy-english-us|Eddy (English (US))
+shelley-english-uk|Shelley (English (UK))
+flo-english-us|Flo (English (US))
+sandy-english-uk|Sandy (English (UK))
+rishi|Rishi
+ralph|Ralph
