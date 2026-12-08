@@ -70,3 +70,4 @@ onStatus(s => {
   $('status').innerHTML = `audio: ${s.audio} · screen lock: ${s.wake ? 'held' : 'not held'}` +
     (s.error ? ` · <span class="err">${s.error.replace(/</g, '&lt;')}</span>` : '');
 });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
