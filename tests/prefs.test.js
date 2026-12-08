@@ -4,7 +4,7 @@ import { defaultPrefs, loadPrefs, savePrefs } from '../app/prefs.js';
 
 const fake = () => { const d = {}; return { getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = v; } }; };
 
-test('defaults: voice on, theme auto', () => assert.deepEqual(defaultPrefs, { voice: true, theme: 'auto' }));
+test('defaults: voice on, theme dark', () => assert.deepEqual(defaultPrefs, { voice: true, theme: 'dark' }));
 test('round trip', () => {
   const s = fake(); savePrefs(s, { voice: false, theme: 'dark' });
   assert.deepEqual(loadPrefs(s), { voice: false, theme: 'dark' });

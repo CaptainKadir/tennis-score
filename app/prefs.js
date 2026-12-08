@@ -1,5 +1,5 @@
 const KEY = 'tennis-prefs-v1';
-export const defaultPrefs = { voice: true, theme: 'auto' };
+export const defaultPrefs = { voice: true, theme: 'dark' };
 
 export function loadPrefs(storage) {
   try {
