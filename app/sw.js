@@ -1,18 +1,21 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v9';
+const CACHE = 'tennis-v10';
 const ASSETS = [
-  'index.html',
-  'style.css',
-  'main.js',
-  'engine.js',
-  'calls.js',
-  'storage.js',
-  'display.js',
   'audio.js',
-  'manifest.webmanifest',
+  'calls.js',
+  'display.js',
+  'engine.js',
   'icon-192.png',
   'icon-512.png',
+  'index.html',
+  'main.js',
+  'manifest.webmanifest',
+  'names.js',
+  'storage.js',
+  'style.css',
   'clips/advantage.m4a',
+  'clips/artengo.m4a',
+  'clips/decathlon.m4a',
   'clips/deuce.m4a',
   'clips/fifteen.m4a',
   'clips/forty.m4a',
@@ -42,11 +45,13 @@ const ASSETS = [
   'clips/player-one.m4a',
   'clips/player-two.m4a',
   'clips/ready.m4a',
+  'clips/score-is.m4a',
   'clips/set.m4a',
   'clips/thirty.m4a',
   'clips/undo.m4a',
+  'clips/wilson.m4a',
   'clips/wins.m4a',
-  'clips/score-is.m4a',
+  'clips/yonex.m4a',
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

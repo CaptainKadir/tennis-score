@@ -87,3 +87,17 @@ test('every id in a random 500-point match exists in CLIP_TEXT', () => {
     for (const id of undoCallFor(undoPoint(m))) assert.ok(id in CLIP_TEXT, `missing ${id}`);
   }
 });
+
+const named = { ...defaultSettings, names: ['wilson', 'yonex'] };
+test('names replace player one and two in game wins', () => {
+  assert.deepEqual(callFor(game(newMatch(named), 0)), ['wilson', 'wins', 'score-is', 'n1', 'n0']);
+});
+test('names are used for advantage', () => {
+  assert.deepEqual(callFor(play(newMatch(named), [0, 1, 0, 1, 0, 1, 1])), ['advantage', 'yonex']);
+});
+test('names are used for set and match', () => {
+  const m = games(newMatch({ ...named, sets: 1 }), Array(6).fill(1));
+  assert.deepEqual(callFor(m), ['game-set-match', 'yonex', 'n0', 'n6']);
+  const two = games(newMatch(named), Array(6).fill(0));
+  assert.deepEqual(callFor(two), ['set', 'wilson', 'n1', 'n0']);
+});

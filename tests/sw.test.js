@@ -6,8 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const code = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
 
 test('service worker precaches every app file and clip', () => {
-  const files = ['index.html', 'style.css', 'main.js', 'engine.js', 'calls.js', 'storage.js', 'display.js', 'audio.js',
-    'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+  const files = readdirSync(new URL('../app/', import.meta.url)).filter(f => /\.(html|css|js|webmanifest|png)$/.test(f) && f !== 'sw.js');
   for (const f of files) assert.ok(code.includes(`'${f}'`), `sw missing ${f}`);
   for (const c of readdirSync(new URL('../app/clips/', import.meta.url))) assert.ok(code.includes(`'clips/${c}'`), `sw missing clips/${c}`);
 });
