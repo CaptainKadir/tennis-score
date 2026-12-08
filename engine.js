@@ -2,6 +2,7 @@
 
 export const defaultSettings = {
   format: 'singles', noAd: false, sets: 3, gamesPerSet: 6, finalSet: 'tiebreak', firstServer: 0,
+  names: ['player-one', 'player-two'],
 };
 
 const NAMES = ['love', 'fifteen', 'thirty', 'forty'];
