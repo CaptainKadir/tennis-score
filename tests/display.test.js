@@ -22,9 +22,27 @@ test('deuce and advantage', () => {
 test('winner banner', () => {
   let m = newMatch({ ...defaultSettings, sets: 1 });
   m = play(m, Array(24).fill(1));
-  assert.equal(displayModel(m).banner, 'Player two wins');
+  assert.equal(displayModel(m).banner, 'Player 2 wins');
 });
 test('serve side alternates right then left by points played', () => {
   assert.equal(displayModel(newMatch()).serveSide, 'right');
   assert.equal(displayModel(play(newMatch(), [0])).serveSide, 'left');
+});
+test('model carries player names and who is serving', () => {
+  const d = displayModel(newMatch({ ...defaultSettings, names: ['wilson', 'yonex'], firstServer: 1 }));
+  assert.deepEqual(d.names, ['Wilson', 'Yonex']);
+  assert.equal(d.serving, 'Yonex');
+});
+test('banner uses player names', () => {
+  let m = newMatch({ ...defaultSettings, sets: 1, names: ['artengo', 'decathlon'] });
+  m = play(m, Array(24).fill(0));
+  assert.equal(displayModel(m).banner, 'Artengo wins');
+});
+test('after the match is won, games and points are blank so the final set is not shown twice', () => {
+  let m = newMatch({ ...defaultSettings, sets: 1 });
+  m = play(m, Array(24).fill(0));
+  const d = displayModel(m);
+  assert.deepEqual(d.games, ['', '']);
+  assert.deepEqual(d.points, ['', '']);
+  assert.deepEqual(d.sets, [[6, 0]]);
 });

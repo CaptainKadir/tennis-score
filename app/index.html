@@ -4,39 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1210">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <title>Tennis Score</title>
 </head>
 <body>
-<main id="setup">
-  <h1>Tennis Score</h1>
-  <label>Format <select id="format"><option value="singles">Singles</option><option value="doubles">Doubles</option></select></label>
-  <label>Scoring <select id="noAd"><option value="false">Ad (advantage)</option><option value="true">No-ad (deciding point)</option></select></label>
-  <label>Sets <select id="sets"><option value="1">Best of 1</option><option value="3" selected>Best of 3</option><option value="5">Best of 5</option></select></label>
-  <label>Final set <select id="finalSet"><option value="tiebreak">Tiebreak at 6-6</option><option value="super">Super tiebreak to 10</option><option value="advantage">Play on</option></select></label>
-  <label>Who serves first <select id="firstServer"><option value="0">Player one</option><option value="1">Player two</option></select></label>
-  <button id="start" class="primary">Start match</button>
-  <button id="resume" class="secondary" hidden>Resume saved match</button>
-  <p class="hint">Watch: Now Playing. Previous = Player one, Next = Player two, Play/Pause = undo.</p>
-</main>
-<main id="match" hidden>
-  <div id="banner"></div>
-  <div id="serve"></div>
-  <table id="board"><tbody>
-    <tr id="row0"><td class="name">P1</td><td class="sets"></td><td class="games"></td><td class="pts"></td></tr>
-    <tr id="row1"><td class="name">P2</td><td class="sets"></td><td class="games"></td><td class="pts"></td></tr>
-  </tbody></table>
-  <div class="buttons">
-    <button id="p1" class="pt p1">Point<br>Player 1</button>
-    <button id="p2" class="pt p2">Point<br>Player 2</button>
+<header class="top"><h1>Tennis Score</h1><div id="clock" aria-label="Match time"></div></header>
+
+<section id="view-play" class="view">
+  <div id="setup" class="stack">
+    <div class="card">
+      <h2>Players</h2>
+      <div class="field"><label for="name0">Player 1</label><select id="name0"></select></div>
+      <div class="field"><label for="name1">Player 2</label><select id="name1"></select></div>
+      <div class="field"><label for="firstServer">Serves first</label><select id="firstServer"></select></div>
+    </div>
+    <div class="card">
+      <h2>Match</h2>
+      <div class="field"><label for="format">Format</label><select id="format"><option value="singles">Singles</option><option value="doubles">Doubles</option></select></div>
+      <div class="field"><label for="noAd">Scoring</label><select id="noAd"><option value="false">Advantage</option><option value="true">No-ad</option></select></div>
+      <div class="field"><label for="sets">Length</label><select id="sets"><option value="1">Best of 1</option><option value="3" selected>Best of 3</option><option value="5">Best of 5</option></select></div>
+      <div class="field"><label for="finalSet">Final set</label><select id="finalSet"><option value="tiebreak">Tiebreak at 6-6</option><option value="super">Super tiebreak to 10</option><option value="advantage">Play on</option></select></div>
+    </div>
+    <button id="start" class="btn primary">Start match</button>
+    <button id="resume" class="btn ghost" hidden>Resume saved match</button>
+    <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2, Play/Pause undoes.</p>
   </div>
-  <button id="undo" class="secondary">Undo</button>
-  <div id="status"></div>
-  <button id="newMatch" class="link">New match</button>
-</main>
+
+  <div id="match" class="stack" hidden>
+    <div id="banner" class="banner" role="status"></div>
+    <div class="board card" id="board">
+      <div class="board-head"><span id="tbBadge" class="badge" hidden>Tiebreak</span><span class="cols"><span>Sets</span><span>Games</span><span>Pts</span></span></div>
+      <div class="row" id="row0"><span class="ball" aria-hidden="true"></span><span class="name"></span><span class="sets"></span><span class="games"></span><span class="pts"></span></div>
+      <div class="row" id="row1"><span class="ball" aria-hidden="true"></span><span class="name"></span><span class="sets"></span><span class="games"></span><span class="pts"></span></div>
+    </div>
+    <div id="serve" class="serve"></div>
+    <div class="buttons" id="pointButtons">
+      <button id="p1" class="pt p1"><small>Point</small><span></span></button>
+      <button id="p2" class="pt p2"><small>Point</small><span></span></button>
+    </div>
+    <button id="undo" class="btn ghost">Undo last point</button>
+    <div id="endActions" class="stack" hidden>
+      <button id="share" class="btn primary">Share result</button>
+      <button id="again" class="btn ghost">New match</button>
+    </div>
+    <div id="status" class="status"></div>
+    <button id="newMatch" class="link">End match</button>
+  </div>
+</section>
+
+<section id="view-history" class="view" hidden>
+  <h2 class="view-title">History</h2>
+  <div id="historyList" class="stack"></div>
+</section>
+
+<section id="view-settings" class="view" hidden>
+  <h2 class="view-title">Settings</h2>
+  <div class="card">
+    <div class="field"><label for="voice">Spoken score</label><select id="voice"><option value="true">On</option><option value="false">Off</option></select></div>
+    <div class="field"><label for="theme">Appearance</label><select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+  </div>
+  <div class="card"><h2>Audio tips</h2>
+    <p class="hint">Use a Bluetooth speaker on court. Volume follows the phone's volume buttons. Keep the match screen open for reliable Watch control.</p></div>
+  <button id="clearHistory" class="btn ghost">Clear match history</button>
+</section>
+
+<nav class="tabs">
+  <button data-tab="play" class="tab active"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 7c4 2 4 8 0 10M19 7c-4 2-4 8 0 10"/></svg>Play</button>
+  <button data-tab="history" class="tab"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
+  <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Settings</button>
+</nav>
+<div id="toast" class="toast" role="status"></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>
