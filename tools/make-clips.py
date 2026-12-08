@@ -23,6 +23,7 @@ for v in (only or data['v']):
     lang = 'en-gb' if v.startswith('b') else 'en-us'
     outdir = os.path.join(root, 'app', 'clips', v); os.makedirs(outdir, exist_ok=True)
     for cid, text in data['t'].items():
+        if os.path.exists(os.path.join(outdir, cid + '.m4a')) and not os.environ.get('FORCE'): continue  # only generate what is missing
         if cid in PHONEMES:
             samples, rate = k.create(PHONEMES[cid], voice=v, speed=1.0, lang=lang, is_phonemes=True)
         else:

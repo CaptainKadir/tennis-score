@@ -1,5 +1,5 @@
 // Turns match state into an ordered list of clip ids to play.
-import { gameState } from './engine.js';
+import { gameState, pointStatus } from './engine.js';
 import { nameId } from './names.js';
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
@@ -12,6 +12,7 @@ export const CLIP_TEXT = {
   wilson: 'Wilson', yonex: 'Yo nex', artengo: 'Ar ten go', decathlon: 'Deck a thlon',
   'game-set-match': 'Game, set, match,',
   'player-one': 'Player one', 'player-two': 'Player two',
+  'deciding-point': 'Deciding point', 'set-point': 'Set point', 'match-point': 'Match point',
   undo: 'Undo', ready: 'Ready',
 
   ...Object.fromEntries(NUMBER_WORDS.map((w, i) => [`n${i}`, w])),
@@ -46,6 +47,8 @@ export function callFor(match) {
     ids = [player(match, e.side), 'wins', 'score-is', num(match.games[0]), num(match.games[1])];
   } else {
     ids = scoreCall(match);
+    const status = pointStatus(match);
+    if (status) ids.push(status);
   }
   return ids;
 }

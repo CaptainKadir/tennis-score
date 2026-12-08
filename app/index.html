@@ -12,7 +12,7 @@
 <title>Tennis Score</title>
 </head>
 <body>
-<header class="top"><h1>Tennis Score</h1><div id="clock" aria-label="Match time"></div></header>
+<header class="top"><h1>Tennis Score</h1><button id="clock" class="clockbtn" aria-label="Match time, tap to pause" hidden></button></header>
 
 <section id="view-play" class="view">
   <div id="setup" class="stack">
@@ -31,7 +31,7 @@
     </div>
     <button id="start" class="btn primary">Start match</button>
     <button id="resume" class="btn ghost" hidden>Resume saved match</button>
-    <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2, Play/Pause undoes.</p>
+    <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2, Play/Pause undoes. Tap the clock to pause it.</p>
   </div>
 
   <div id="match" class="stack" hidden>
@@ -46,9 +46,13 @@
       <button id="p1" class="pt p1"><small>Point</small><span></span></button>
       <button id="p2" class="pt p2"><small>Point</small><span></span></button>
     </div>
-    <button id="undo" class="btn ghost">Undo last point</button>
+    <div class="duo">
+      <button id="undo" class="btn ghost">Undo point</button>
+      <button id="editScore" class="btn ghost">Edit score</button>
+    </div>
     <div id="endActions" class="stack" hidden>
       <button id="share" class="btn primary">Share result</button>
+      <button id="rematch" class="btn primary">Rematch</button>
       <button id="again" class="btn ghost">New match</button>
     </div>
     <div id="status" class="status"></div>
@@ -79,6 +83,19 @@
   <button data-tab="history" class="tab"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
   <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Settings</button>
 </nav>
+<dialog id="editor">
+  <div class="stack">
+    <h2>Edit score</h2>
+    <div class="field"><label for="eSets">Finished sets</label><input id="eSets" placeholder="6-4, 3-6" autocomplete="off" autocapitalize="off"></div>
+    <div class="erow ehead"><span></span><span>Games</span><span id="ePtsHead">Points</span></div>
+    <div class="erow"><span id="eN0"></span><input id="eG0" type="number" inputmode="numeric" min="0" max="99"><select id="eP0" class="ept"></select><input id="eT0" class="etb" type="number" inputmode="numeric" min="0" max="99"></div>
+    <div class="erow"><span id="eN1"></span><input id="eG1" type="number" inputmode="numeric" min="0" max="99"><select id="eP1" class="ept"></select><input id="eT1" class="etb" type="number" inputmode="numeric" min="0" max="99"></div>
+    <div class="field"><label for="eServer">Serving</label><select id="eServer"></select></div>
+    <div class="field" id="ePartnerRow"><label for="ePartner">Serving partner</label><select id="ePartner"><option value="0">Partner 1</option><option value="1">Partner 2</option></select></div>
+    <div class="duo"><button id="eCancel" class="btn ghost">Cancel</button><button id="eSave" class="btn primary">Save</button></div>
+    <p class="hint">You can undo an edit. To start a tiebreak, set games to 6-6 and save, then reopen to enter tiebreak points.</p>
+  </div>
+</dialog>
 <div id="toast" class="toast" role="status"></div>
 <script type="module" src="main.js"></script>
 </body>
