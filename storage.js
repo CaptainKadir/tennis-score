@@ -1,11 +1,12 @@
 const KEY = 'tennis-match-v1';
 
+// Storage can fail (quota, private mode). Scoring must carry on regardless, so writes never throw.
 export function saveMatch(storage, match) {
-  storage.setItem(KEY, JSON.stringify(match));
+  try { storage.setItem(KEY, JSON.stringify(match)); } catch (_) { /* keep playing without persistence */ }
 }
 
 export function clearMatch(storage) {
-  storage.removeItem(KEY);
+  try { storage.removeItem(KEY); } catch (_) { /* ignore */ }
 }
 
 export function loadMatch(storage) {

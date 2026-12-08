@@ -30,7 +30,9 @@ export function loadHistory(storage) {
   } catch (_) { return []; }
 }
 
-function save(storage, list) { storage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); }
+function save(storage, list) {
+  try { storage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch (_) { /* quota or private mode */ }
+}
 
 export function addEntry(storage, entry) { save(storage, [entry, ...loadHistory(storage)]); }
 export function deleteEntry(storage, id) { save(storage, loadHistory(storage).filter(e => e.id !== id)); }

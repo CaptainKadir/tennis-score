@@ -10,9 +10,9 @@ export function loadBackup(storage) {
   return { since: 0 };
 }
 
-export function bumpBackup(storage, delta) {
-  storage.setItem(KEY, JSON.stringify({ since: Math.max(0, loadBackup(storage).since + delta) }));
+function write(storage, since) {
+  try { storage.setItem(KEY, JSON.stringify({ since })); } catch (_) { /* ignore */ }
 }
-
-export function resetBackup(storage) { storage.setItem(KEY, JSON.stringify({ since: 0 })); }
+export function bumpBackup(storage, delta) { write(storage, Math.max(0, loadBackup(storage).since + delta)); }
+export function resetBackup(storage) { write(storage, 0); }
 export function shouldRemind(storage) { return loadBackup(storage).since >= REMIND_EVERY; }
