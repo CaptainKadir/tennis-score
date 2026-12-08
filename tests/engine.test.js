@@ -214,3 +214,15 @@ test('undo twice restores two points ago', () => {
   const back = undoPoint(undoPoint(m2));
   assert.deepEqual(back.points, [0, 0]);
 });
+
+// ---- Final review fixes ----
+test('best of 1 with super tiebreak final set plays a normal set first', () => {
+  const m = newMatch({ ...defaultSettings, sets: 1, finalSet: 'super' });
+  assert.equal(m.superTiebreak, false);
+  const after = play(m, Array(10).fill(0));
+  assert.equal(after.winner, null);
+});
+test('best of 1 still plays a tiebreak at 6-6 when final set is play-on', () => {
+  const m = games(newMatch({ ...defaultSettings, sets: 1, finalSet: 'advantage' }), alt(6));
+  assert.equal(m.tiebreak, true);
+});

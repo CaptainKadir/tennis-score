@@ -9,6 +9,7 @@ const NAMES = ['love', 'fifteen', 'thirty', 'forty'];
 function needed(settings) { return Math.ceil(settings.sets / 2); }
 
 function isFinalSet(m) {
+  if (m.settings.sets < 2) return false; // final-set options apply to multi-set matches only
   const wins = [0, 0];
   for (const [a, b] of m.sets) wins[a > b ? 0 : 1] += 1;
   const n = needed(m.settings);
