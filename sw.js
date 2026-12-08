@@ -1,5 +1,5 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v14';
+const CACHE = 'tennis-v15';
 const ASSETS = [
   'audio.js',
   'calls.js',
