@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Tennis Score</title>
+</head>
+<body>
+<main id="setup">
+  <h1>Tennis Score</h1>
+  <label>Format <select id="format"><option value="singles">Singles</option><option value="doubles">Doubles</option></select></label>
+  <label>Scoring <select id="noAd"><option value="false">Ad (advantage)</option><option value="true">No-ad (deciding point)</option></select></label>
+  <label>Sets <select id="sets"><option value="1">Best of 1</option><option value="3" selected>Best of 3</option><option value="5">Best of 5</option></select></label>
+  <label>Final set <select id="finalSet"><option value="tiebreak">Tiebreak at 6-6</option><option value="super">Super tiebreak to 10</option><option value="advantage">Play on</option></select></label>
+  <label>Who serves first <select id="firstServer"><option value="0">Player one</option><option value="1">Player two</option></select></label>
+  <button id="start" class="primary">Start match</button>
+  <button id="resume" class="secondary" hidden>Resume saved match</button>
+  <p class="hint">Watch: Now Playing. Previous = Player one, Next = Player two, Play/Pause = undo.</p>
+</main>
+<main id="match" hidden>
+  <div id="banner"></div>
+  <table id="board"><tbody>
+    <tr id="row0"><td class="name">P1</td><td class="sets"></td><td class="games"></td><td class="pts"></td></tr>
+    <tr id="row1"><td class="name">P2</td><td class="sets"></td><td class="games"></td><td class="pts"></td></tr>
+  </tbody></table>
+  <div class="buttons">
+    <button id="p1" class="pt p1">Point<br>Player 1</button>
+    <button id="p2" class="pt p2">Point<br>Player 2</button>
+  </div>
+  <button id="undo" class="secondary">Undo</button>
+  <div id="status"></div>
+  <button id="newMatch" class="link">New match</button>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

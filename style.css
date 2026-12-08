@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #111; color: #eee; font-family: -apple-system, system-ui, sans-serif; padding: env(safe-area-inset-top) 16px 24px; }
+main { max-width: 480px; margin: 0 auto; padding-top: 16px; }
+h1 { font-size: 22px; }
+label { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; font-size: 17px; }
+select { font-size: 17px; padding: 8px; background: #222; color: #eee; border: 1px solid #444; border-radius: 8px; }
+button { width: 100%; font-size: 20px; padding: 18px; border-radius: 14px; border: 0; margin: 8px 0; color: #fff; }
+.primary { background: #2e7d32; } .secondary { background: #444; } .link { background: none; color: #8ab; font-size: 15px; }
+.hint { color: #888; font-size: 13px; }
+#board { width: 100%; border-collapse: collapse; margin: 12px 0; }
+#board td { padding: 10px 6px; text-align: center; font-size: 28px; border-bottom: 1px solid #333; }
+#board .name { text-align: left; font-size: 20px; width: 20%; } #board .pts { font-size: 44px; font-weight: 700; width: 30%; }
+#board tr.serving .name::after { content: ' •'; color: #fc0; }
+.buttons { display: flex; gap: 10px; } .pt { height: 38vh; min-height: 140px; font-size: 24px; }
+.p1 { background: #1565c0; } .p2 { background: #ef6c00; }
+#banner { font-size: 26px; text-align: center; color: #fc0; min-height: 34px; }
+#status { font-size: 13px; color: #9ad; text-align: center; margin: 6px 0; } #status .err { color: #f66; }
