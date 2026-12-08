@@ -23,15 +23,25 @@ function emit(patch) {
 export function onStatus(cb) { listeners.push(cb); cb(status); }
 export function getStatus() { return status; }
 
-function makeSilentWav(seconds = 2, rate = 8000) {
-  const n = seconds * rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+// Keep-alive loop: 16-bit PCM of +-1 LSB noise (about -90 dBFS). Not digital zero, so the OS still sees a live
+// stream, but far below hearing. (An 8-bit 128/129 pattern was a steady 4 kHz tone at -42 dBFS: an audible beep.)
+export function silentWavBytes(seconds = 2, rate = 8000) {
+  const n = seconds * rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
-  w(36, 'data'); v.setUint32(40, n, true);
-  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + (i % 2)); // near-silent, not digital zero
-  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  let seed = 12345;                                   // fixed seed: same file every time
+  for (let i = 0; i < n; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    v.setInt16(44 + i * 2, (seed >>> 29) % 3 - 1, true); // -1, 0 or +1
+  }
+  return buf;
+}
+
+function makeSilentWav() {
+  return URL.createObjectURL(new Blob([silentWavBytes()], { type: 'audio/wav' }));
 }
 
 function resumeSilence() {
