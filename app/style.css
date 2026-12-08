@@ -15,3 +15,4 @@ button { width: 100%; font-size: 20px; padding: 18px; border-radius: 14px; borde
 .p1 { background: #1565c0; } .p2 { background: #ef6c00; }
 #banner { font-size: 26px; text-align: center; color: #fc0; min-height: 34px; }
 #status { font-size: 13px; color: #9ad; text-align: center; margin: 6px 0; } #status .err { color: #f66; }
+#serve { text-align: center; font-size: 17px; color: #fc0; min-height: 24px; }

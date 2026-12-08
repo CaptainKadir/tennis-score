@@ -17,6 +17,7 @@ function render() {
     row.querySelector('.pts').textContent = d.points[i];
   }
   $('banner').textContent = d.banner;
+  $('serve').textContent = d.banner ? '' : `Player ${d.server + 1} serves from the ${d.serveSide}`;
 }
 
 function point(side) {

@@ -24,3 +24,7 @@ test('winner banner', () => {
   m = play(m, Array(24).fill(1));
   assert.equal(displayModel(m).banner, 'Player two wins');
 });
+test('serve side alternates right then left by points played', () => {
+  assert.equal(displayModel(newMatch()).serveSide, 'right');
+  assert.equal(displayModel(play(newMatch(), [0])).serveSide, 'left');
+});
