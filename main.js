@@ -12,6 +12,7 @@ import { createPressGuard } from './guard.js';
 import { computeStats, detailModel } from './stats.js';
 import { bumpBackup, resetBackup, shouldRemind, loadBackup } from './backup.js';
 import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
+import { VERSION } from './version.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
 const $ = id => document.getElementById(id);
@@ -29,7 +30,11 @@ async function share(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch (_) { toast(text); }
 }
 const speak = ids => { if (prefs.voice) playClips(ids); };
-function applyTheme() { document.documentElement.dataset.theme = prefs.theme; }
+function applyTheme() {
+  document.documentElement.dataset.theme = prefs.theme;
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#0d1210' : '#f3f5f2';
+}
 
 // ---------- match screen ----------
 function render() {
@@ -38,7 +43,9 @@ function render() {
     const row = $('row' + i);
     row.className = `row side${i}${d.server === i && !d.banner ? ' serving' : ''}`;
     row.querySelector('.name').textContent = d.names[i];
-    row.querySelector('.sets').textContent = d.sets.map(s => s[i]).join(' ');
+    const setsEl = row.querySelector('.sets');
+    setsEl.textContent = d.sets.map(s => s[i]).join(' ');
+    setsEl.dataset.n = String(d.sets.length);
     row.querySelector('.games').textContent = d.games[i];
     const pts = row.querySelector('.pts');
     pts.textContent = d.points[i];
@@ -257,7 +264,7 @@ function openDetail(e) {
   });
   $('dFacts').textContent = `${new Date(e.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${d.duration} · ${d.format}`;
   $('dShare').onclick = () => share(summaryText(e));
-  $('dDelete').onclick = () => { deleteEntry(localStorage, e.id); $('detail').close(); renderHistory(); };
+  $('dDelete').onclick = () => { if (!confirm('Delete this match? This cannot be undone.')) return; deleteEntry(localStorage, e.id); $('detail').close(); renderHistory(); };
   $('detail').showModal();
 }
 $('dClose').onclick = () => $('detail').close();
@@ -286,7 +293,7 @@ function renderHistory() {
     const actions = document.createElement('div'); actions.className = 'actions';
     const sh = document.createElement('button'); sh.textContent = 'Share'; sh.onclick = ev => { ev.stopPropagation(); share(summaryText(e)); };
     const del = document.createElement('button'); del.textContent = 'Delete'; del.className = 'del';
-    del.onclick = ev => { ev.stopPropagation(); deleteEntry(localStorage, e.id); renderHistory(); };
+    del.onclick = ev => { ev.stopPropagation(); if (!confirm('Delete this match? This cannot be undone.')) return; deleteEntry(localStorage, e.id); renderHistory(); };
     actions.append(sh, del);
     card.append(line, score, meta, actions);
     list.append(card);
@@ -337,7 +344,11 @@ $('clearHistory').onclick = () => { if (confirm('Delete all saved matches?')) { 
 
 for (const tab of document.querySelectorAll('.tab')) {
   tab.onclick = () => {
-    for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t === tab);
+    for (const t of document.querySelectorAll('.tab')) {
+      t.classList.toggle('active', t === tab);
+      if (t === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+    }
+    document.body.dataset.tab = tab.dataset.tab;
     for (const v of ['play', 'history', 'settings']) $('view-' + v).hidden = v !== tab.dataset.tab;
     if (tab.dataset.tab === 'history') renderHistory();
   };
@@ -358,4 +369,4 @@ if ('serviceWorker' in navigator) {
     if (!match) location.reload(); else toast('Update installed. It applies next time you open the app.');
   });
 }
-if ('caches' in window) caches.keys().then(k => { $('appVersion').textContent = k.filter(n => n.startsWith('tennis-')).join(', ') || 'not cached'; });
+$('appVersion').textContent = VERSION;

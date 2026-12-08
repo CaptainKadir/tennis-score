@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0d1210">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 <title>Tennis Score</title>
 </head>
-<body>
+<body data-tab="play">
 <header class="top"><h1>Tennis Score</h1><button id="clock" class="clockbtn" aria-label="Match time, tap to pause" hidden></button></header>
 
 <section id="view-play" class="view">
@@ -38,7 +38,7 @@
   <div id="match" class="stack" hidden>
     <div id="banner" class="banner" role="status"></div>
     <div class="board card" id="board">
-      <div class="board-head"><span id="tbBadge" class="badge" hidden>Tiebreak</span><span class="cols"><span>Sets</span><span>Games</span><span>Pts</span></span></div>
+      <div class="board-head"><span id="tbBadge" class="badge" hidden>Tiebreak</span><span class="cols"><span>Past sets</span><span>Games</span><span>Pts</span></span></div>
       <div class="row" id="row0"><span class="ball" aria-hidden="true"></span><span class="name"></span><span class="sets"></span><span class="games"></span><span class="pts"></span></div>
       <div class="row" id="row1"><span class="ball" aria-hidden="true"></span><span class="name"></span><span class="sets"></span><span class="games"></span><span class="pts"></span></div>
     </div>
@@ -76,24 +76,24 @@
   <h2 class="view-title">Settings</h2>
   <div class="card">
     <div class="field"><label for="announcer">Announcer</label><select id="announcer"></select></div>
-    <div class="field"><label>Voice preview</label><button id="previewVoice" class="linkbtn">Play sample</button></div>
+    <div class="field"><label for="previewVoice">Voice preview</label><button id="previewVoice" class="linkbtn">Play sample</button></div>
     <div class="field"><label for="voice">Spoken score</label><select id="voice"><option value="true">On</option><option value="false">Off</option></select></div>
     <div class="field"><label for="headsetUndo">Headset Play/Pause</label><select id="headsetUndo"><option value="true">Twice = undo</option><option value="false">Repeat score only</option></select></div>
     <div class="field"><label for="theme">Appearance</label><select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   </div>
-  <div class="card"><h2>Help</h2><div class="field"><label>First-run guide</label><button id="showWelcome" class="linkbtn">Open</button></div>
-    <div class="field"><label>App version</label><span id="appVersion" class="hint">…</span></div></div>
+  <div class="card"><h2>Help</h2><div class="field"><label for="showWelcome">First-run guide</label><button id="showWelcome" class="linkbtn">Open</button></div>
+    <div class="field"><span class="lbl">App version</span><span id="appVersion" class="hint">…</span></div></div>
   <div class="card"><h2>Audio tips</h2>
     <p class="hint">Use a Bluetooth speaker on court. Volume follows the phone's volume buttons. Keep the match screen open for reliable Watch control.</p></div>
   <div class="card"><h2>Backup</h2>
-    <div class="field"><label>Match history</label><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
+    <div class="field"><span class="lbl">Match history</span><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>
     <p class="hint">Export opens the share sheet: choose Save to Files. Import reads that file back, so history survives a reinstall or moves to another phone.</p></div>
   <button id="clearHistory" class="btn ghost">Clear match history</button>
 </section>
 
 <nav class="tabs">
-  <button data-tab="play" class="tab active"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 7c4 2 4 8 0 10M19 7c-4 2-4 8 0 10"/></svg>Play</button>
+  <button data-tab="play" class="tab active" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 7c4 2 4 8 0 10M19 7c-4 2-4 8 0 10"/></svg>Play</button>
   <button data-tab="history" class="tab"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
   <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Settings</button>
 </nav>
