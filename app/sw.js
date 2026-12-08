@@ -1,5 +1,5 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v8';
+const CACHE = 'tennis-v9';
 const ASSETS = [
   'index.html',
   'style.css',
@@ -45,6 +45,8 @@ const ASSETS = [
   'clips/set.m4a',
   'clips/thirty.m4a',
   'clips/undo.m4a',
+  'clips/wins.m4a',
+  'clips/score-is.m4a',
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

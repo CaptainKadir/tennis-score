@@ -30,11 +30,11 @@ test('tiebreak 6th point has no change-ends call', () => {
 });
 test('game won, player one games first', () => {
   const m = games(newMatch(), [0, 1, 0, 0]); // 3-1, total 4 so no change of ends
-  assert.deepEqual(callFor(m), ['player-one', 'n3', 'n1']);
+  assert.deepEqual(callFor(m), ['player-one', 'wins', 'score-is', 'n3', 'n1']);
 });
 test('game won on odd total has no change-ends call', () => {
   const m = game(newMatch(), 1);
-  assert.deepEqual(callFor(m), ['player-two', 'n0', 'n1']);
+  assert.deepEqual(callFor(m), ['player-two', 'wins', 'score-is', 'n0', 'n1']);
 });
 test('set won, player one sets first', () => {
   const m = games(newMatch(), Array(6).fill(0));
@@ -65,11 +65,11 @@ test('score is read server first when player two serves', () => {
 });
 test('games are read player one first even when player two leads', () => {
   const m = games(newMatch(), [1, 1, 1]); // P2 leads 3-0; after 3 games P2 serves
-  assert.deepEqual(callFor(m), ['player-two', 'n0', 'n3']);
+  assert.deepEqual(callFor(m), ['player-two', 'wins', 'score-is', 'n0', 'n3']);
 });
 test('games are read player one first after player one holds serve', () => {
   const m = game(newMatch(), 0);
-  assert.deepEqual(callFor(m), ['player-one', 'n1', 'n0']);
+  assert.deepEqual(callFor(m), ['player-one', 'wins', 'score-is', 'n1', 'n0']);
 });
 test('tiebreak point call has no server announcement when serve changes', () => {
   const m = scorePoint(toTiebreak(), 0);
