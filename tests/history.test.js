@@ -52,3 +52,44 @@ test('summaryText puts the winner first with winner-first set scores', () => {
   const e = makeEntry(won(['wilson', 'yonex'], 1), 1000 + 3725_000);
   assert.equal(summaryText(e), 'Yonex d. Wilson 6-0 (1:02:05)');
 });
+
+// ---------- export / import ----------
+import { exportHistory, importHistory } from '../app/history.js';
+
+const entry = (id, date) => ({ id, date, names: ['Wilson', 'Yonex'], sets: [[6, 4]], winner: 0, durationSec: 90, format: 'singles' });
+
+test('export then import round-trips into an empty store', () => {
+  const a = fake(); addEntry(a, entry('1', '2026-12-01T10:00:00.000Z')); addEntry(a, entry('2', '2026-12-02T10:00:00.000Z'));
+  const b = fake();
+  assert.deepEqual(importHistory(b, exportHistory(a)), { added: 2, skipped: 0 });
+  assert.deepEqual(loadHistory(b).map(e => e.id), ['2', '1']);
+});
+
+test('import merges, skips duplicates, keeps newest first', () => {
+  const a = fake(); addEntry(a, entry('1', '2026-12-01T10:00:00.000Z'));
+  const b = fake(); addEntry(b, entry('1', '2026-12-01T10:00:00.000Z')); addEntry(b, entry('3', '2026-12-03T10:00:00.000Z'));
+  assert.deepEqual(importHistory(a, exportHistory(b)), { added: 1, skipped: 1 });
+  assert.deepEqual(loadHistory(a).map(e => e.id), ['3', '1']);
+});
+
+test('import rejects garbage and leaves history alone', () => {
+  const a = fake(); addEntry(a, entry('1', '2026-12-01T10:00:00.000Z'));
+  for (const bad of ['', 'nope', '{}', '{"app":"other","entries":[]}', '[1,2]']) assert.equal(importHistory(a, bad), null);
+  assert.equal(loadHistory(a).length, 1);
+});
+
+test('import skips malformed entries but takes the good ones', () => {
+  const a = fake();
+  const text = JSON.stringify({ app: 'tennis-score', version: 1, entries: [entry('1', '2026-12-01T10:00:00.000Z'), { id: 'x' }, { ...entry('2', '2026-12-02T10:00:00.000Z'), winner: 5 }, { ...entry('3', 'not a date') }] });
+  assert.deepEqual(importHistory(a, text), { added: 1, skipped: 3 });
+  assert.deepEqual(loadHistory(a).map(e => e.id), ['1']);
+});
+
+test('import keeps only the 50 newest', () => {
+  const a = fake();
+  const entries = Array.from({ length: 60 }, (_, i) => entry(String(i), new Date(Date.UTC(2026, 0, 1 + i)).toISOString()));
+  importHistory(a, JSON.stringify({ app: 'tennis-score', version: 1, entries }));
+  const h = loadHistory(a);
+  assert.equal(h.length, 50);
+  assert.equal(h[0].id, '59');
+});
