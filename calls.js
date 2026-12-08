@@ -11,14 +11,13 @@ export const CLIP_TEXT = {
   'game-set-match': 'Game, set, match,',
   'player-one': 'Player one', 'player-two': 'Player two',
   'change-ends': 'Change ends', undo: 'Undo', ready: 'Ready',
-  'to-serve': 'to serve', 'side-right': 'Right side', 'side-left': 'Left side',
+  'to-serve': 'to serve',
   ...Object.fromEntries(NUMBER_WORDS.map((w, i) => [`n${i}`, w])),
 };
 
 const player = side => (side === 0 ? 'player-one' : 'player-two');
 const num = n => `n${Math.min(n, 20)}`;
 
-const sideClip = m => ((m.points[0] + m.points[1]) % 2 === 0 ? 'side-right' : 'side-left');
 const toServe = m => [player(m.server), 'to-serve'];
 
 function scoreCall(match) {
@@ -49,10 +48,9 @@ export function callFor(match) {
   const prev = match.history[match.history.length - 1];
   const serverChanged = e.type !== 'point' || (prev && prev.server !== match.server);
   if (serverChanged) ids.push(...toServe(match));
-  ids.push(sideClip(match));
   return ids;
 }
 
 export function undoCallFor(match) {
-  return ['undo', ...scoreCall(match), sideClip(match)];
+  return ['undo', ...scoreCall(match)];
 }
