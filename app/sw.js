@@ -1,5 +1,5 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v4';
+const CACHE = 'tennis-v5';
 const ASSETS = [
   'index.html',
   'style.css',
@@ -13,7 +13,6 @@ const ASSETS = [
   'icon-192.png',
   'icon-512.png',
   'clips/advantage.m4a',
-  'clips/change-ends.m4a',
   'clips/deuce.m4a',
   'clips/fifteen.m4a',
   'clips/forty.m4a',
