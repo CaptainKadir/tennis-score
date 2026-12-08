@@ -1,4 +1,4 @@
-import { newMatch, scorePoint, undoPoint, defaultSettings } from './engine.js';
+import { newMatch, scorePoint, undoPoint, editMatch, defaultSettings } from './engine.js';
 import { callFor, undoCallFor } from './calls.js';
 import { saveMatch, loadMatch, clearMatch } from './storage.js';
 import { displayModel } from './display.js';
@@ -6,6 +6,9 @@ import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
+import { elapsedMs, pauseClock, resumeClock } from './clock.js';
+import { rematchSettings } from './rematch.js';
+import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, formatDuration, summaryText } from './history.js';
 
 const $ = id => document.getElementById(id);
@@ -41,22 +44,37 @@ function render() {
   lastPts = [...d.points];
   $('tbBadge').hidden = !d.tiebreak;
   $('banner').textContent = d.banner;
-  $('serve').textContent = d.banner ? '' : `${d.serving} serves from the ${d.serveSide}`;
+  const who = d.serverPartner ? `${d.serving}, partner ${d.serverPartner}` : d.serving;
+  $('serve').textContent = d.banner ? '' : `${who} serves from the ${d.serveSide}`;
   $('p1').querySelector('span').textContent = d.names[0];
   $('p2').querySelector('span').textContent = d.names[1];
   $('pointButtons').hidden = match.winner !== null;
   $('endActions').hidden = match.winner === null;
+  $('editScore').hidden = match.winner !== null;
   tickClock();
 }
 
 function tickClock() {
-  if (!match || !match.startedAt) { $('clock').textContent = ''; return; }
-  $('clock').textContent = formatDuration(((match.finishedAt ?? Date.now()) - match.startedAt) / 1000);
+  const c = $('clock');
+  if (!match || match.startedAt == null) { c.hidden = true; return; }
+  c.hidden = false;
+  const paused = match.pausedAt != null && match.finishedAt == null;
+  c.textContent = (paused ? 'Paused ' : '') + formatDuration(elapsedMs(match, Date.now()) / 1000);
+  c.classList.toggle('paused', paused);
+  c.disabled = match.finishedAt != null;
+  c.setAttribute('aria-label', paused ? 'Match time, paused. Tap to resume' : 'Match time, tap to pause');
 }
+$('clock').onclick = () => {
+  if (!match || match.finishedAt != null) return;
+  match = match.pausedAt != null ? resumeClock(match, Date.now()) : pauseClock(match, Date.now());
+  saveMatch(localStorage, match);
+  tickClock();
+};
 setInterval(tickClock, 1000);
 
 function point(side) {
   if (!match || match.winner !== null) return;
+  if (match.pausedAt != null) match = resumeClock(match, Date.now()); // scoring a point restarts the clock
   match = scorePoint(match, side);
   if (match.winner !== null) {
     const finishedAt = Date.now();
@@ -133,11 +151,50 @@ function endMatch() {
   if (match && match.winner === null && !confirm('End this match without finishing?')) return;
   clearMatch(localStorage); location.reload();
 }
+$('rematch').onclick = () => begin(newMatch(rematchSettings(match)), true);
 $('newMatch').onclick = endMatch;
 $('again').onclick = endMatch;
 $('share').onclick = () => { const e = loadHistory(localStorage).find(x => x.id === match.historyId); if (e) share(summaryText(e)); };
+// ---------- edit score ----------
+const ed = $('editor');
+for (const id of ['eP0', 'eP1']) for (const l of POINT_LABELS) $(id).add(new Option(l, l));
+$('editScore').onclick = () => {
+  if (!match || match.winner !== null) return;
+  const tb = match.tiebreak || match.superTiebreak;
+  const d = displayModel(match);
+  $('eSets').value = match.sets.map(s => `${s[0]}-${s[1]}`).join(', ');
+  const labels = pointLabels(match.points);
+  for (const i of [0, 1]) {
+    $('eN' + i).textContent = d.names[i];
+    $('eG' + i).value = match.games[i];
+    $('eP' + i).value = labels[i]; $('eP' + i).hidden = tb;
+    $('eT' + i).value = match.points[i]; $('eT' + i).hidden = !tb;
+  }
+  $('ePtsHead').textContent = tb ? 'Tiebreak' : 'Points';
+  $('eServer').replaceChildren(new Option(d.names[0], '0'), new Option(d.names[1], '1'));
+  $('eServer').value = String(match.server);
+  const dbl = match.settings.format === 'doubles';
+  $('ePartnerRow').hidden = !dbl;
+  $('ePartner').value = String((match.partner ?? [0, 0])[match.server]);
+  ed.showModal();
+};
+$('eCancel').onclick = () => ed.close();
+$('eSave').onclick = () => {
+  const sets = parseSets($('eSets').value);
+  if (!sets) { toast('Finished sets: use a format like 6-4, 3-6'); return; }
+  const tb = match.tiebreak || match.superTiebreak;
+  const points = tb ? [Number($('eT0').value), Number($('eT1').value)] : pointsFromLabels($('eP0').value, $('eP1').value);
+  if (!points) { toast('Advantage needs the other player on 40'); return; }
+  const server = Number($('eServer').value);
+  const partner = [...(match.partner ?? [0, 0])];
+  if (match.settings.format === 'doubles') partner[server] = Number($('ePartner').value);
+  const e = editMatch(match, { sets, games: [Number($('eG0').value), Number($('eG1').value)], points, server, partner });
+  if (!e) { toast("That score isn't possible"); return; }
+  match = e; saveMatch(localStorage, match); render(); ed.close(); toast('Score updated');
+};
+
 document.addEventListener('keydown', e => {
-  if (e.repeat) return;
+  if (e.repeat || ed.open || e.target.closest('input, select, textarea')) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); point(0); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); point(1); }
   else if (e.key === 'Backspace') { e.preventDefault(); undo(); }

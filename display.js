@@ -17,6 +17,7 @@ export function displayModel(m) {
     tiebreak: m.tiebreak || m.superTiebreak,
     names: [nameLabel(m, 0), nameLabel(m, 1)],
     serving: nameLabel(m, m.server),
+    serverPartner: m.settings.format === 'doubles' && m.partner ? m.partner[m.server] + 1 : null,
     banner: m.winner === null ? '' : `${nameLabel(m, m.winner)} wins`,
   };
 }

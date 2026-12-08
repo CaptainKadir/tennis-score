@@ -1,4 +1,5 @@
 import { nameLabel } from './names.js';
+import { elapsedMs } from './clock.js';
 
 const KEY = 'tennis-history-v1';
 const MAX = 50;
@@ -17,7 +18,7 @@ export function makeEntry(match, finishedAt) {
     names: [nameLabel(match, 0), nameLabel(match, 1)],
     sets: match.sets.map(s => [...s]),
     winner: match.winner,
-    durationSec: Math.max(0, Math.round((finishedAt - (match.startedAt ?? finishedAt)) / 1000)),
+    durationSec: Math.round(elapsedMs({ ...match, finishedAt }, finishedAt) / 1000),
     format: match.settings.format,
   };
 }
