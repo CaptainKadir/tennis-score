@@ -6,7 +6,7 @@ import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
-import { elapsedMs, pauseClock, resumeClock } from './clock.js';
+import { elapsedMs, pauseClock, resumeClock, reopenClock } from './clock.js';
 import { rematchSettings } from './rematch.js';
 import { createPressGuard } from './guard.js';
 import { computeStats, detailModel } from './stats.js';
@@ -76,7 +76,7 @@ $('clock').onclick = () => {
 setInterval(tickClock, 1000);
 
 function point(side) {
-  if (!match || match.winner !== null) return;
+  if (!match || match.winner !== null || ed.open) return; // a point mid-edit would be overwritten by Save
   if (match.pausedAt != null) match = resumeClock(match, Date.now()); // scoring a point restarts the clock
   match = scorePoint(match, side);
   if (match.winner !== null) {
@@ -95,7 +95,8 @@ function point(side) {
 function undo() {
   if (!match || match.history.length === 0) return;
   if (match.historyId) { deleteEntry(localStorage, match.historyId); bumpBackup(localStorage, -1); }
-  match = undoPoint(match);
+  const finishedAt = match.finishedAt;
+  match = reopenClock(undoPoint(match), finishedAt, Date.now());
   saveMatch(localStorage, match);
   speak(undoCallFor(match));
   render();
@@ -193,6 +194,7 @@ $('editScore').onclick = () => {
   $('ePartner').value = String((match.partner ?? [0, 0])[match.server]);
   ed.showModal();
 };
+$('eServer').onchange = () => { $('ePartner').value = String((match.partner ?? [0, 0])[Number($('eServer').value)]); };
 $('eCancel').onclick = () => ed.close();
 $('eSave').onclick = () => {
   const sets = parseSets($('eSets').value);
@@ -209,7 +211,7 @@ $('eSave').onclick = () => {
 };
 
 document.addEventListener('keydown', e => {
-  if (e.repeat || ed.open || $('detail').open || wd.open || e.target.closest('input, select, textarea')) return;
+  if (e.repeat || ed.open || $('detail').open || wd.open || e.target.closest?.('input, select, textarea')) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); point(0); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); point(1); }
   else if (e.key === 'Backspace') { e.preventDefault(); undo(); }

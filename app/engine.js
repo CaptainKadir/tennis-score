@@ -199,7 +199,8 @@ export function editMatch(match, edit) {
     m.tbFirstServer = flips % 2 ? 1 - m.server : m.server;
   } else {
     const [a, b] = m.points;
-    if (m.settings.noAd ? Math.max(a, b) > 3 : (Math.max(a, b) > 3 && Math.abs(a - b) !== 1) || Math.min(a, b) > 3) return null;
+    // long deuces keep counting (4-4, 5-4 ...), so any tied-or-one-apart score from 3-3 up is legal
+    if (m.settings.noAd ? Math.max(a, b) > 3 : Math.max(a, b) > 3 && (Math.min(a, b) < 3 || Math.abs(a - b) > 1)) return null;
     if (gameWinner(m.points, m.settings.noAd) !== null) return null;
     m.tbFirstServer = null;
   }

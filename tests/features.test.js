@@ -261,3 +261,13 @@ test('rematch keeps settings and alternates first server', () => {
   assert.equal(rematchSettings({ settings: r }).firstServer, 0);
   assert.equal(s.firstServer, 0); // input untouched
 });
+
+test('long deuce scores (4-4, 5-4) are legal to edit and label as 40-40 / Ad', () => {
+  assert.ok(editMatch(newMatch(), { points: [4, 4] }));
+  assert.ok(editMatch(newMatch(), { points: [6, 5] }));
+  assert.equal(editMatch(newMatch(), { points: [6, 4] }), null);
+  assert.equal(editMatch(newMatch(), { points: [5, 2] }), null);
+  assert.deepEqual(pointLabels([4, 4]), ['40', '40']);
+  assert.deepEqual(pointLabels([6, 5]), ['Ad', '40']);
+  assert.deepEqual(pointLabels([5, 6]), ['40', 'Ad']);
+});

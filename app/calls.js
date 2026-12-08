@@ -3,7 +3,9 @@ import { gameState, pointStatus } from './engine.js';
 import { nameId } from './names.js';
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
-  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'twenty one', 'twenty two', 'twenty three', 'twenty four', 'twenty five', 'twenty six', 'twenty seven',
+  'twenty eight', 'twenty nine', 'thirty'];
 
 export const CLIP_TEXT = {
   love: 'Love', fifteen: 'Fifteen', thirty: 'Thirty', forty: 'Forty',
@@ -19,7 +21,7 @@ export const CLIP_TEXT = {
 };
 
 const player = (m, side) => nameId(m, side);
-const num = n => `n${Math.min(n, 20)}`;
+const num = n => `n${Math.min(n, 30)}`;
 
 
 function scoreCall(match) {

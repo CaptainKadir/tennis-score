@@ -96,7 +96,7 @@
   <button data-tab="history" class="tab"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
   <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Settings</button>
 </nav>
-<dialog id="detail">
+<dialog id="detail" aria-label="Match details">
   <div class="stack">
     <h2 id="dTitleSmall">Match</h2>
     <div id="dTitle" class="dtitle"></div>
@@ -106,7 +106,7 @@
     <button id="dClose" class="btn primary">Close</button>
   </div>
 </dialog>
-<dialog id="welcome">
+<dialog id="welcome" aria-label="Welcome guide">
   <div class="stack">
     <h2>Welcome</h2>
     <ol class="steps">
@@ -118,7 +118,7 @@
     <button id="welcomeDone" class="btn primary">Got it</button>
   </div>
 </dialog>
-<dialog id="editor">
+<dialog id="editor" aria-label="Edit score">
   <div class="stack">
     <h2>Edit score</h2>
     <div class="field"><label for="eSets">Finished sets</label><input id="eSets" placeholder="6-4, 3-6" autocomplete="off" autocapitalize="off"></div>

@@ -22,6 +22,7 @@ export function pointsFromLabels(l0, l1) {
   return [a, b];
 }
 
-export function pointLabels(points) {
-  return points.map(p => POINT_LABELS[Math.min(p, 4)]);
+export function pointLabels([a, b]) {
+  if (a >= 3 && b >= 3) return a === b ? ['40', '40'] : a > b ? ['Ad', '40'] : ['40', 'Ad']; // long deuces count past 4
+  return [POINT_LABELS[Math.min(a, 4)], POINT_LABELS[Math.min(b, 4)]];
 }

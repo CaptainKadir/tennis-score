@@ -20,5 +20,5 @@ export function loadPrefs(storage) {
 }
 
 export function savePrefs(storage, prefs) {
-  storage.setItem(KEY, JSON.stringify(prefs));
+  try { storage.setItem(KEY, JSON.stringify(prefs)); } catch (_) { /* ignore */ }
 }

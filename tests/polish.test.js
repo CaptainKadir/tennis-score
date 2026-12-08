@@ -101,3 +101,40 @@ test('backup counter never goes below zero and survives garbage', () => {
   assert.equal(loadBackup(s).since, 0);
   assert.equal(REMIND_EVERY, 10);
 });
+
+// ---------- review fixes ----------
+import { reopenClock } from '../app/clock.js';
+import { saveMatch } from '../app/storage.js';
+import { addEntry, loadHistory } from '../app/history.js';
+import { savePrefs } from '../app/prefs.js';
+import { editMatch } from '../app/engine.js';
+
+const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('denied'); } };
+
+test('storage failures (quota, private mode) never throw', () => {
+  assert.doesNotThrow(() => saveMatch(broken, newMatch()));
+  assert.doesNotThrow(() => addEntry(broken, { id: 'x' }));
+  assert.doesNotThrow(() => bumpBackup(broken, 1));
+  assert.doesNotThrow(() => resetBackup(broken));
+  assert.doesNotThrow(() => savePrefs(broken, {}));
+  assert.deepEqual(loadHistory(broken), []);
+  assert.equal(shouldRemind(broken), false);
+});
+
+test('reopening a finished match does not count the idle time', () => {
+  const prev = { startedAt: 1000, pausedMs: 500 };
+  const m = reopenClock(prev, 61_000, 361_000); // finished at 61 s, undone 5 min later
+  assert.equal(m.pausedMs, 500 + 300_000);
+  assert.equal(elapsedMsFor(m, 361_000), 60_000 - 500);
+  assert.equal(reopenClock(prev, undefined, 361_000), prev); // never finished: untouched
+});
+import { elapsedMs as elapsedMsFor } from '../app/clock.js';
+
+test('scores past 20 are read in full (super tiebreaks can run long)', () => {
+  const m = newMatch({ ...defaultSettings, sets: 3, finalSet: 'super' });
+  const e = editMatch(m, { sets: [[6, 4], [3, 6]], games: [0, 0], points: [24, 23] });
+  assert.ok(e);
+  const ids = repeatCallFor(e);
+  assert.deepEqual(ids.slice(0, 2).sort(), ['n23', 'n24']);
+  for (const id of ids) assert.ok(id in CLIP_TEXT);
+});
