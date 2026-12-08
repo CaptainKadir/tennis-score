@@ -6,12 +6,32 @@ export const defaultSettings = {
 
 const NAMES = ['love', 'fifteen', 'thirty', 'forty'];
 
+function needed(settings) { return Math.ceil(settings.sets / 2); }
+
+function isFinalSet(m) {
+  const wins = [0, 0];
+  for (const [a, b] of m.sets) wins[a > b ? 0 : 1] += 1;
+  const n = needed(m.settings);
+  return wins[0] === n - 1 && wins[1] === n - 1;
+}
+
+// Prepare a fresh set: reset games/points and decide whether it is a super tiebreak.
+function startSet(m) {
+  m.games = [0, 0];
+  m.points = [0, 0];
+  m.tiebreak = false;
+  m.superTiebreak = isFinalSet(m) && m.settings.finalSet === 'super';
+  if (m.superTiebreak) m.tbFirstServer = m.server;
+  return m;
+}
+
 export function newMatch(settings = defaultSettings) {
-  return {
+  const m = {
     settings, sets: [], games: [0, 0], points: [0, 0],
-    tiebreak: false, superTiebreak: false,
+    tiebreak: false, superTiebreak: false, tbFirstServer: null,
     server: settings.firstServer, winner: null, history: [], lastEvent: null,
   };
+  return startSet(m);
 }
 
 function snapshot(m) {
@@ -31,20 +51,65 @@ function gameWinner(points, noAd) {
   return null;
 }
 
+function tiebreakWinner(points, target) {
+  const [a, b] = points;
+  if (a >= target && a - b >= 2) return 0;
+  if (b >= target && b - a >= 2) return 1;
+  return null;
+}
+
 export function scorePoint(match, side) {
   if (match.winner !== null) return match;
-  const next = { ...match, points: [...match.points], games: [...match.games], history: [...match.history, snapshot(match)] };
-  next.points[side] += 1;
-  const w = gameWinner(next.points, match.settings.noAd);
+  const m = {
+    ...match, points: [...match.points], games: [...match.games],
+    sets: match.sets.map(x => [...x]), history: [...match.history, snapshot(match)],
+  };
+  m.points[side] += 1;
+  const inTb = m.tiebreak || m.superTiebreak;
+  const w = inTb
+    ? tiebreakWinner(m.points, m.superTiebreak ? 10 : 7)
+    : gameWinner(m.points, m.settings.noAd);
+
   if (w === null) {
-    next.lastEvent = { type: 'point', side, changeEnds: false };
-    return next;
+    const total = m.points[0] + m.points[1];
+    if (inTb && total % 2 === 1) m.server = 1 - m.server;
+    m.lastEvent = { type: 'point', side, changeEnds: inTb && total % 6 === 0 };
+    return m;
   }
-  next.games[w] += 1;
-  next.points = [0, 0];
-  next.server = 1 - next.server;
-  next.lastEvent = { type: 'game', side: w, changeEnds: false };
-  return next;
+
+  // a game (or tiebreak) was won
+  m.games[w] += 1;
+  m.points = [0, 0];
+  const total = m.games[0] + m.games[1];
+  const changeEnds = total % 2 === 1;
+  const G = m.settings.gamesPerSet, [a, b] = m.games;
+  const wasTb = inTb;
+  const setWon = wasTb || (Math.max(a, b) >= G && Math.abs(a - b) >= 2);
+
+  if (!setWon) {
+    m.server = 1 - m.server;
+    if (a === G && b === G && !(isFinalSet(m) && m.settings.finalSet === 'advantage')) {
+      m.tiebreak = true;
+      m.tbFirstServer = m.server;
+    }
+    m.lastEvent = { type: 'game', side: w, changeEnds };
+    return m;
+  }
+
+  m.sets.push([a, b]);
+  if (wasTb) m.server = 1 - m.tbFirstServer; else m.server = 1 - m.server;
+  const wins = [0, 0];
+  for (const [x, y] of m.sets) wins[x > y ? 0 : 1] += 1;
+  if (wins[w] >= needed(m.settings)) {
+    m.winner = w;
+    m.games = [a, b];
+    m.tiebreak = false; m.superTiebreak = false;
+    m.lastEvent = { type: 'match', side: w, changeEnds: false };
+    return m;
+  }
+  startSet(m);
+  m.lastEvent = { type: 'set', side: w, changeEnds };
+  return m;
 }
 
 export function undoPoint(match) {
