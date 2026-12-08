@@ -1,13 +1,16 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v20';
+const CACHE = 'tennis-v22';
 const ASSETS = [
   'audio.js',
+  'backup.js',
   'calls.js',
   'clock.js',
   'display.js',
   'editor.js',
   'engine.js',
+  'guard.js',
   'history.js',
+  'icon-180.png',
   'icon-192.png',
   'icon-512.png',
   'index.html',
@@ -16,6 +19,7 @@ const ASSETS = [
   'names.js',
   'prefs.js',
   'rematch.js',
+  'stats.js',
   'storage.js',
   'style.css',
   'voices.js',

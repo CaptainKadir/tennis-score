@@ -1,7 +1,7 @@
 import { DEFAULT_VOICE, validVoice } from './voices.js';
 
 const KEY = 'tennis-prefs-v1';
-export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark' };
+export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark', headsetUndo: true, onboarded: false };
 
 export function loadPrefs(storage) {
   try {
@@ -11,6 +11,8 @@ export function loadPrefs(storage) {
         voice: typeof p.voice === 'boolean' ? p.voice : defaultPrefs.voice,
         announcer: validVoice(p.announcer) ? p.announcer : defaultPrefs.announcer,
         theme: ['auto', 'light', 'dark'].includes(p.theme) ? p.theme : defaultPrefs.theme,
+        headsetUndo: typeof p.headsetUndo === 'boolean' ? p.headsetUndo : defaultPrefs.headsetUndo,
+        onboarded: typeof p.onboarded === 'boolean' ? p.onboarded : defaultPrefs.onboarded,
       };
     }
   } catch (_) { /* fall through */ }

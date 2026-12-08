@@ -105,7 +105,7 @@ export async function startAudio(handlers) {
   });
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
-    ms.metadata = new MediaMetadata({ title: 'Prev = P1 | Next = P2 | Pause = undo', artist: 'Tennis score' });
+    ms.metadata = new MediaMetadata({ title: 'Prev = P1 | Next = P2 | Pause 2x = undo', artist: 'Tennis score' });
     const h = (action, fn) => { try { ms.setActionHandler(action, fn); } catch (_) { /* unsupported */ } };
     h('previoustrack', handlers.p1);
     h('seekbackward', handlers.p1);

@@ -1,6 +1,6 @@
 import { newMatch, scorePoint, undoPoint, editMatch, defaultSettings } from './engine.js';
-import { callFor, undoCallFor } from './calls.js';
-import { saveMatch, loadMatch, clearMatch } from './storage.js';
+import { callFor, undoCallFor, repeatCallFor } from './calls.js';
+import { saveMatch, loadMatch, clearMatch, resumeKind } from './storage.js';
 import { displayModel } from './display.js';
 import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
@@ -8,6 +8,9 @@ import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
 import { elapsedMs, pauseClock, resumeClock } from './clock.js';
 import { rematchSettings } from './rematch.js';
+import { createPressGuard } from './guard.js';
+import { computeStats, detailModel } from './stats.js';
+import { bumpBackup, resetBackup, shouldRemind, loadBackup } from './backup.js';
 import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
@@ -81,6 +84,7 @@ function point(side) {
     match = { ...match, finishedAt };
     const entry = makeEntry(match, finishedAt);
     addEntry(localStorage, entry);
+    bumpBackup(localStorage, 1);
     match.historyId = entry.id;
   }
   saveMatch(localStorage, match);
@@ -90,16 +94,24 @@ function point(side) {
 
 function undo() {
   if (!match || match.history.length === 0) return;
-  if (match.historyId) deleteEntry(localStorage, match.historyId);
+  if (match.historyId) { deleteEntry(localStorage, match.historyId); bumpBackup(localStorage, -1); }
   match = undoPoint(match);
   saveMatch(localStorage, match);
   speak(undoCallFor(match));
   render();
 }
 
+// Headset / Watch Play/Pause: once repeats the score, twice within 2 s undoes (if enabled).
+const pressGuard = createPressGuard(2000);
+function headsetPress() {
+  if (!match) return;
+  if (prefs.headsetUndo && pressGuard.press(Date.now())) { undo(); return; }
+  speak(repeatCallFor(match));
+}
+
 function begin(m, fresh) {
   match = fresh ? { ...m, startedAt: Date.now() } : m;
-  startAudio({ p1: () => point(0), p2: () => point(1), undo }); // must run inside the tap
+  startAudio({ p1: () => point(0), p2: () => point(1), undo: headsetPress }); // must run inside the tap
   $('setup').hidden = true; $('match').hidden = false;
   lastPts = ['', ''];
   render();
@@ -141,8 +153,11 @@ $('start').onclick = () => {
   begin(newMatch(s), true);
 };
 const saved = loadMatch(localStorage);
-if (saved && saved.winner === null) $('resume').hidden = false;
+const kind = resumeKind(saved, Date.now());
+$('resume').hidden = kind !== 'resume';
+$('reopen').hidden = kind !== 'reopen';
 $('resume').onclick = () => begin(saved, false);
+$('reopen').onclick = () => begin(saved, false);
 
 $('p1').onclick = () => point(0);
 $('p2').onclick = () => point(1);
@@ -194,19 +209,69 @@ $('eSave').onclick = () => {
 };
 
 document.addEventListener('keydown', e => {
-  if (e.repeat || ed.open || e.target.closest('input, select, textarea')) return;
+  if (e.repeat || ed.open || $('detail').open || wd.open || e.target.closest('input, select, textarea')) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); point(0); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); point(1); }
   else if (e.key === 'Backspace') { e.preventDefault(); undo(); }
 });
 
 // ---------- history ----------
+let filterKey = null;
+const pairKey = e => [e.names[0], e.names[1]].sort().join('|');
+
+function row(cls, left, right, tag = 'div') {
+  const r = document.createElement(tag); r.className = cls;
+  const l = document.createElement('span'); l.textContent = left;
+  const v = document.createElement('span'); v.textContent = right; v.className = 'muted';
+  r.append(l, v); return r;
+}
+
+function renderStats(all) {
+  const st = computeStats(all);
+  $('statsBox').hidden = all.length === 0;
+  $('recordList').replaceChildren(...st.players.map(p => row('rec', p.name, `${p.wins}–${p.losses}`)));
+  $('pairList').replaceChildren(...st.pairs.map(p => {
+    const r = row('rec', `${p.a} vs ${p.b}`, `${p.aWins}–${p.bWins}`, 'button');
+    r.onclick = () => { filterKey = p.key; renderHistory(); };
+    return r;
+  }));
+}
+
+function renderBackupBanner() {
+  const show = shouldRemind(localStorage);
+  $('backupBanner').hidden = !show;
+  if (show) $('backupText').textContent = `${loadBackup(localStorage).since} matches since your last backup.`;
+}
+
+function openDetail(e) {
+  const d = detailModel(e);
+  $('dTitle').textContent = d.title;
+  const t = $('dTable'); t.replaceChildren();
+  const head = t.insertRow(); head.append(document.createElement('th'));
+  for (const h of d.headers) { const th = document.createElement('th'); th.textContent = h; head.append(th); }
+  d.rows.forEach((r, i) => {
+    const tr = t.insertRow(); if (i === d.winner) tr.className = 'won';
+    for (const c of r) { const td = tr.insertCell(); td.textContent = c; }
+  });
+  $('dFacts').textContent = `${new Date(e.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${d.duration} · ${d.format}`;
+  $('dShare').onclick = () => share(summaryText(e));
+  $('dDelete').onclick = () => { deleteEntry(localStorage, e.id); $('detail').close(); renderHistory(); };
+  $('detail').showModal();
+}
+$('dClose').onclick = () => $('detail').close();
+
 function renderHistory() {
   const list = $('historyList'); list.replaceChildren();
-  const items = loadHistory(localStorage);
+  const all = loadHistory(localStorage);
+  renderStats(all);
+  renderBackupBanner();
+  const items = filterKey ? all.filter(e => pairKey(e) === filterKey) : all;
+  $('filterChip').hidden = !filterKey;
+  if (filterKey) $('filterText').textContent = filterKey.replace('|', ' vs ');
   if (!items.length) { const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'No finished matches yet.'; list.append(p); return; }
   for (const e of items) {
     const card = document.createElement('div'); card.className = 'card hist';
+    card.onclick = () => openDetail(e);
     const line = document.createElement('div'); line.className = 'line1';
     const win = document.createElement('span'); win.className = 'win'; win.textContent = `${e.names[e.winner]} won`;
     const date = document.createElement('span'); date.className = 'meta';
@@ -217,14 +282,24 @@ function renderHistory() {
     const meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = `${formatDuration(e.durationSec)} · ${e.format}`;
     const actions = document.createElement('div'); actions.className = 'actions';
-    const sh = document.createElement('button'); sh.textContent = 'Share'; sh.onclick = () => share(summaryText(e));
+    const sh = document.createElement('button'); sh.textContent = 'Share'; sh.onclick = ev => { ev.stopPropagation(); share(summaryText(e)); };
     const del = document.createElement('button'); del.textContent = 'Delete'; del.className = 'del';
-    del.onclick = () => { deleteEntry(localStorage, e.id); renderHistory(); };
+    del.onclick = ev => { ev.stopPropagation(); deleteEntry(localStorage, e.id); renderHistory(); };
     actions.append(sh, del);
     card.append(line, score, meta, actions);
     list.append(card);
   }
 }
+$('filterClear').onclick = () => { filterKey = null; renderHistory(); };
+$('backupLater').onclick = () => { resetBackup(localStorage); renderBackupBanner(); };
+
+// ---------- first-run guide ----------
+const wd = $('welcome');
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('stepInstall').hidden = true;
+wd.onclose = () => { if (!prefs.onboarded) { prefs = { ...prefs, onboarded: true }; savePrefs(localStorage, prefs); } };
+$('welcomeDone').onclick = () => wd.close();
+$('showWelcome').onclick = () => wd.showModal();
+if (!prefs.onboarded) wd.showModal();
 
 // ---------- settings + tabs ----------
 for (const v of VOICE_OPTIONS) $('announcer').add(new Option(v.label, v.id));
@@ -233,17 +308,22 @@ $('announcer').onchange = () => { prefs = { ...prefs, announcer: $('announcer').
 $('previewVoice').onclick = () => { const a = new Audio(`clips/${prefs.announcer}/deuce.m4a`); a.play().catch(() => toast('Could not play sample')); };
 $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyTheme();
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
+$('headsetUndo').value = String(prefs.headsetUndo);
+$('headsetUndo').onchange = () => { prefs = { ...prefs, headsetUndo: $('headsetUndo').value === 'true' }; savePrefs(localStorage, prefs); };
 $('theme').onchange = () => { prefs = { ...prefs, theme: $('theme').value }; savePrefs(localStorage, prefs); applyTheme(); };
-$('exportHistory').onclick = async () => {
+async function doExport() {
   const name = `tennis-history-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([exportHistory(localStorage)], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (_) { /* cancelled */ }
-    return;
+    try { await navigator.share({ files: [file] }); } catch (_) { return; } // cancelled: not backed up
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+  resetBackup(localStorage); renderBackupBanner();
+}
+$('exportHistory').onclick = doExport;
+$('backupNow').onclick = doExport;
 $('importHistory').onclick = () => $('importFile').click();
 $('importFile').onchange = async () => {
   const f = $('importFile').files[0]; $('importFile').value = '';
