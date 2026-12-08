@@ -42,7 +42,17 @@ test('set won, sets winner first', () => {
 });
 test('match won', () => {
   const m = games(newMatch({ ...defaultSettings, sets: 1 }), Array(6).fill(1));
-  assert.deepEqual(callFor(m), ['game-set-match', 'player-two']);
+  assert.deepEqual(callFor(m), ['game-set-match', 'player-two', 'n6', 'n0']);
+});
+test('match end reads each set score, match winner first, nothing else', () => {
+  const m = games(newMatch(), [0, 0, 0, 0, 1, 1, 1, 1, 0, 0,   0, 0, 0, 1, 1, 1, 1, 1, 1,   0, 0, 0, 0, 0, 0]);
+  assert.equal(m.winner, 0);
+  assert.deepEqual(callFor(m), ['game-set-match', 'player-one', 'n6', 'n4', 'n3', 'n6', 'n6', 'n0']);
+});
+test('super tiebreak final set is read as its point score', () => {
+  let m = games(newMatch({ ...defaultSettings, finalSet: 'super' }), [...Array(6).fill(0), ...Array(6).fill(1)]);
+  m = play(m, [...Array.from({ length: 18 }, (_, i) => i % 2), 0, 0]);
+  assert.deepEqual(callFor(m), ['game-set-match', 'player-one', 'n6', 'n0', 'n0', 'n6', 'n11', 'n9']);
 });
 test('undo call says undo then the restored score', () => {
   const m = scorePoint(newMatch(), 0);

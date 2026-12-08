@@ -128,7 +128,7 @@ test('points after match winner are ignored', () => {
   assert.equal(scorePoint(m, 0), m);
 });
 
-test('final set super tiebreak to 10 win by 2, recorded as 1-0', () => {
+test('final set super tiebreak to 10 win by 2, recorded with its point score', () => {
   const s = { ...defaultSettings, finalSet: 'super' };
   let m = games(newMatch(s), [...Array(6).fill(0), ...Array(6).fill(1)]);
   assert.equal(m.superTiebreak, true);
@@ -138,7 +138,7 @@ test('final set super tiebreak to 10 win by 2, recorded as 1-0', () => {
   assert.equal(m.winner, null);
   m = scorePoint(m, 0);     // 11-9
   assert.equal(m.winner, 0);
-  assert.deepEqual(m.sets[2], [1, 0]);
+  assert.deepEqual(m.sets[2], [11, 9]);
 });
 
 test('final set advantage: no tiebreak at 6-6, play on to 2-game lead', () => {

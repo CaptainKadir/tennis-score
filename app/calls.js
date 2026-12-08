@@ -32,7 +32,11 @@ function scoreCall(match) {
 export function callFor(match) {
   const e = match.lastEvent;
   if (!e) return [];
-  if (e.type === 'match') return ['game-set-match', player(e.side)];
+  if (e.type === 'match') {
+    // overall score: every set, match winner's count first
+    const w = e.side;
+    return ['game-set-match', player(w), ...match.sets.flatMap(([a, b]) => (w === 0 ? [num(a), num(b)] : [num(b), num(a)]))];
+  }
   const s = match.server;
   let ids;
   if (e.type === 'set') {

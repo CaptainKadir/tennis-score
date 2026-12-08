@@ -80,6 +80,7 @@ export function scorePoint(match, side) {
 
   // a game (or tiebreak) was won
   m.games[w] += 1;
+  const tbPoints = [...m.points];
   m.points = [0, 0];
   const total = m.games[0] + m.games[1];
   const changeEnds = total % 2 === 1;
@@ -97,7 +98,7 @@ export function scorePoint(match, side) {
     return m;
   }
 
-  m.sets.push([a, b]);
+  m.sets.push(m.superTiebreak ? tbPoints : [a, b]); // a super tiebreak keeps its own point score
   if (wasTb) m.server = 1 - m.tbFirstServer; else m.server = 1 - m.server;
   const wins = [0, 0];
   for (const [x, y] of m.sets) wins[x > y ? 0 : 1] += 1;
