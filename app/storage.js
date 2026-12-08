@@ -19,3 +19,12 @@ export function loadMatch(storage) {
     return ok ? m : null;
   } catch (_) { return null; }
 }
+
+const REOPEN_MS = 10 * 60_000;
+
+// 'resume' an unfinished match, 'reopen' one that finished in the last 10 minutes (to undo a mis-tap), else null.
+export function resumeKind(m, now) {
+  if (!m) return null;
+  if (m.winner === null) return 'resume';
+  return typeof m.finishedAt === 'number' && now - m.finishedAt < REOPEN_MS ? 'reopen' : null;
+}

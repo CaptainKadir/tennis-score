@@ -56,3 +56,12 @@ export function callFor(match) {
 export function undoCallFor(match) {
   return ['undo', ...scoreCall(match)];
 }
+
+// Current score, read on request (headset single press). No event needed.
+export function repeatCallFor(match) {
+  if (match.winner !== null) return callFor(match);
+  const ids = scoreCall(match);
+  const status = pointStatus(match);
+  if (status) ids.push(status);
+  return ids;
+}
