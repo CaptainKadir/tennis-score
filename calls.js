@@ -10,7 +10,7 @@ export const CLIP_TEXT = {
   game: 'Game', set: 'Set', games: 'Games,', sets: 'Sets,',
   'game-set-match': 'Game, set, match,',
   'player-one': 'Player one', 'player-two': 'Player two',
-  'change-ends': 'Change ends', undo: 'Undo', ready: 'Ready',
+  undo: 'Undo', ready: 'Ready',
   'to-serve': 'to serve',
   ...Object.fromEntries(NUMBER_WORDS.map((w, i) => [`n${i}`, w])),
 };
@@ -33,9 +33,8 @@ export function callFor(match) {
   const e = match.lastEvent;
   if (!e) return [];
   if (e.type === 'match') {
-    // overall score: every set, match winner's count first
-    const w = e.side;
-    return ['game-set-match', player(w), ...match.sets.flatMap(([a, b]) => (w === 0 ? [num(a), num(b)] : [num(b), num(a)]))];
+    // overall score: numbers only, Player one's count first in every set
+    return ['game-set-match', player(e.side), ...match.sets.flatMap(([a, b]) => [num(a), num(b)])];
   }
   const s = match.server;
   let ids;
@@ -48,7 +47,6 @@ export function callFor(match) {
   } else {
     ids = scoreCall(match);
   }
-  if (e.changeEnds) ids.push('change-ends');
   const prev = match.history[match.history.length - 1];
   const serverChanged = e.type !== 'point' || (prev && prev.server !== match.server);
   if (serverChanged) ids.push(...toServe(match));
