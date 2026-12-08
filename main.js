@@ -2,7 +2,8 @@ import { newMatch, scorePoint, undoPoint, defaultSettings } from './engine.js';
 import { callFor, undoCallFor } from './calls.js';
 import { saveMatch, loadMatch, clearMatch } from './storage.js';
 import { displayModel } from './display.js';
-import { startAudio, playClips, onStatus } from './audio.js';
+import { startAudio, playClips, onStatus, setVoice } from './audio.js';
+import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, formatDuration, summaryText } from './history.js';
@@ -169,6 +170,10 @@ function renderHistory() {
 }
 
 // ---------- settings + tabs ----------
+for (const v of VOICE_OPTIONS) $('announcer').add(new Option(v.label, v.id));
+$('announcer').value = prefs.announcer; setVoice(prefs.announcer);
+$('announcer').onchange = () => { prefs = { ...prefs, announcer: $('announcer').value }; savePrefs(localStorage, prefs); setVoice(prefs.announcer); };
+$('previewVoice').onclick = () => { const a = new Audio(`clips/${prefs.announcer}/deuce.m4a`); a.play().catch(() => toast('Could not play sample')); };
 $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyTheme();
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
 $('theme').onchange = () => { prefs = { ...prefs, theme: $('theme').value }; savePrefs(localStorage, prefs); applyTheme(); };
