@@ -35,7 +35,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
 } });
 globalThis.MediaMetadata = class {};
 
-const { startAudio, playClips, getStatus } = await import('../app/audio.js');
+const { startAudio, playClips, getStatus, setVoice } = await import('../app/audio.js');
 const calls = [];
 await startAudio({ p1: () => calls.push('p1'), p2: () => calls.push('p2'), undo: () => calls.push('undo') });
 const el = elements[0];
@@ -50,8 +50,8 @@ test('media session actions map to handlers', () => {
 test('clips play in order, then the silent loop resumes', async () => {
   el.played.length = 0;
   playClips(['fifteen', 'love']);
-  assert.equal(el.src, 'clips/fifteen.m4a'); await tick(); el.end();
-  assert.equal(el.src, 'clips/love.m4a'); await tick(); el.end();
+  assert.equal(el.src, 'clips/bf_emma/fifteen.m4a'); await tick(); el.end();
+  assert.equal(el.src, 'clips/bf_emma/love.m4a'); await tick(); el.end();
   assert.equal(el.loop, true);
   assert.ok(!el.src.startsWith('clips/'));
 });
@@ -62,22 +62,22 @@ test('rapid taps: a new call replaces the old one, never stacks', async () => {
   const staleEnd = el.onended;
   playClips(['thirty', 'love']);
   staleEnd();
-  assert.equal(el.src, 'clips/thirty.m4a');
+  assert.equal(el.src, 'clips/bf_emma/thirty.m4a');
   await tick(); el.end();
-  assert.equal(el.src, 'clips/love.m4a');
+  assert.equal(el.src, 'clips/bf_emma/love.m4a');
   await tick(); el.end(); await tick();
-  assert.deepEqual(clipsPlayed(), ['clips/fifteen.m4a', 'clips/thirty.m4a', 'clips/love.m4a']);
+  assert.deepEqual(clipsPlayed(), ['clips/bf_emma/fifteen.m4a', 'clips/bf_emma/thirty.m4a', 'clips/bf_emma/love.m4a']);
 });
 
 test('a failed clip is skipped once and the rest of the call still plays', async () => {
   el.played.length = 0;
-  failSrc.add('clips/game.m4a');
+  failSrc.add('clips/bf_emma/game.m4a');
   playClips(['game', 'player-one', 'games']);
   await tick();
-  assert.equal(el.src, 'clips/player-one.m4a');
-  assert.deepEqual(clipsPlayed(), ['clips/game.m4a', 'clips/player-one.m4a']); // each started once
+  assert.equal(el.src, 'clips/bf_emma/player-one.m4a');
+  assert.deepEqual(clipsPlayed(), ['clips/bf_emma/game.m4a', 'clips/bf_emma/player-one.m4a']); // each started once
   el.end(); await tick();
-  assert.equal(el.src, 'clips/games.m4a');
+  assert.equal(el.src, 'clips/bf_emma/games.m4a');
   el.end(); await tick();
 });
 
@@ -96,4 +96,12 @@ test('silent loop restarts if the OS pauses it while no clip is playing', async 
   el.paused = true; el.l.pause();
   await tick();
   assert.ok(el.played.length > before);
+});
+
+test('setVoice changes the folder clips are loaded from', async () => {
+  setVoice('bm_george');
+  playClips(['deuce']);
+  assert.equal(el.src, 'clips/bm_george/deuce.m4a');
+  await tick(); el.end(); await tick();
+  setVoice('bf_emma');
 });

@@ -12,6 +12,9 @@ let queue = [];
 let token = 0;
 let wake = null;
 let started = false;
+let voiceFolder = 'bf_emma';
+
+export function setVoice(id) { voiceFolder = id; }
 
 function emit(patch) {
   status = { ...status, ...patch };
@@ -58,7 +61,7 @@ function next(t) {
   const fail = msg => { if (t !== token) return; callError = true; emit({ audio: 'error', error: msg }); advance(); };
   el.onended = advance;
   el.onerror = () => fail(`clip failed: ${id}`);
-  el.src = `clips/${id}.m4a`;
+  el.src = `clips/${voiceFolder}/${id}.m4a`;
   el.play().catch(e => { if (e && e.name === 'AbortError') return; fail(`play ${id}: ${e}`); });
 }
 

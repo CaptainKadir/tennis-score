@@ -64,3 +64,4 @@ select option { direction: ltr; color: #000; }
 .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-size: 14px; opacity: 0; pointer-events: none; transition: .25s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .pop { animation: none; } * { transition: none !important; } }
+.linkbtn { background: none; border: 0; color: var(--accent); font-size: 17px; padding: 4px 0; }

@@ -4,16 +4,21 @@ import { defaultPrefs, loadPrefs, savePrefs } from '../app/prefs.js';
 
 const fake = () => { const d = {}; return { getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = v; } }; };
 
-test('defaults: voice on, theme dark', () => assert.deepEqual(defaultPrefs, { voice: true, theme: 'dark' }));
+test('defaults: voice on, bf_emma, dark', () => assert.deepEqual(defaultPrefs, { voice: true, announcer: 'bf_emma', theme: 'dark' }));
 test('round trip', () => {
-  const s = fake(); savePrefs(s, { voice: false, theme: 'dark' });
-  assert.deepEqual(loadPrefs(s), { voice: false, theme: 'dark' });
+  const s = fake(); const p = { voice: false, announcer: 'af_nicole', theme: 'light' };
+  savePrefs(s, p);
+  assert.deepEqual(loadPrefs(s), p);
 });
 test('missing or corrupt falls back to defaults, bad values are repaired', () => {
   const s = fake();
   assert.deepEqual(loadPrefs(s), defaultPrefs);
   s.setItem('tennis-prefs-v1', '{x');
   assert.deepEqual(loadPrefs(s), defaultPrefs);
-  s.setItem('tennis-prefs-v1', JSON.stringify({ voice: 'yes', theme: 'pink' }));
+  s.setItem('tennis-prefs-v1', JSON.stringify({ voice: 'yes', theme: 'pink', announcer: 'samantha' }));
   assert.deepEqual(loadPrefs(s), defaultPrefs);
+});
+test('older saved prefs without an announcer keep their other values', () => {
+  const s = fake(); s.setItem('tennis-prefs-v1', JSON.stringify({ voice: false, theme: 'light' }));
+  assert.deepEqual(loadPrefs(s), { voice: false, announcer: 'bf_emma', theme: 'light' });
 });

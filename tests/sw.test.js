@@ -8,7 +8,8 @@ const code = readFileSync(new URL('../app/sw.js', import.meta.url), 'utf8');
 test('service worker precaches every app file and clip', () => {
   const files = readdirSync(new URL('../app/', import.meta.url)).filter(f => /\.(html|css|js|webmanifest|png)$/.test(f) && f !== 'sw.js');
   for (const f of files) assert.ok(code.includes(`'${f}'`), `sw missing ${f}`);
-  for (const c of readdirSync(new URL('../app/clips/', import.meta.url))) assert.ok(code.includes(`'clips/${c}'`), `sw missing clips/${c}`);
+  for (const v of readdirSync(new URL('../app/clips/', import.meta.url))) for (const c of readdirSync(new URL(`../app/clips/${v}/`, import.meta.url)))
+    assert.ok(code.includes(`'clips/${v}/${c}'`), `sw missing clips/${v}/${c}`);
 });
 test('index.html links manifest and registers the service worker', () => {
   const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');

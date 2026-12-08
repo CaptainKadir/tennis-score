@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 const dir = new URL('../app/', import.meta.url);
 const top = readdirSync(dir).filter(f => /\.(html|css|js|webmanifest|png)$/.test(f) && f !== 'sw.js').sort();
-const clips = readdirSync(new URL('clips/', dir)).filter(f => f.endsWith('.m4a')).sort().map(f => `clips/${f}`);
+const clips = readdirSync(new URL('clips/', dir)).sort().flatMap(v => readdirSync(new URL(`clips/${v}/`, dir)).filter(f => f.endsWith('.m4a')).sort().map(f => `clips/${v}/${f}`));
 const list = [...top, ...clips].map(f => `  '${f}',`).join('\n');
 let s = readFileSync(new URL('sw.js', dir), 'utf8');
 s = s.replace(/const ASSETS = \[[\s\S]*?\];/, `const ASSETS = [\n${list}\n];`);
