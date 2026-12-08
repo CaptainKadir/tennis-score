@@ -1,0 +1,98 @@
+// Browser audio layer: silent keep-alive loop, clip sequencing, Media Session, wake lock.
+// Touches browser globals only inside functions so it can be unit-tested with fakes.
+
+export const PLAYBACK_MODE = 'swap'; // 'swap' | 'separate' (see design doc)
+
+const listeners = [];
+let status = { audio: 'paused', wake: false, error: null };
+let loopEl = null;     // silent loop; also plays clips in 'swap' mode
+let voiceEl = null;    // clip element in 'separate' mode
+let silentUrl = null;
+let queue = [];
+let token = 0;
+let wake = null;
+let started = false;
+
+function emit(patch) {
+  status = { ...status, ...patch };
+  for (const cb of listeners) cb(status);
+}
+export function onStatus(cb) { listeners.push(cb); cb(status); }
+export function getStatus() { return status; }
+
+function makeSilentWav(seconds = 2, rate = 8000) {
+  const n = seconds * rate, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + (i % 2)); // near-silent, not digital zero
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+function resumeSilence() {
+  loopEl.loop = true;
+  loopEl.src = silentUrl;
+  loopEl.play().catch(e => emit({ audio: 'error', error: 'resume: ' + e }));
+}
+
+function next(t) {
+  if (t !== token) return;
+  const id = queue.shift();
+  if (id === undefined) { if (PLAYBACK_MODE === 'swap') resumeSilence(); return; }
+  const el = PLAYBACK_MODE === 'swap' ? loopEl : voiceEl;
+  if (PLAYBACK_MODE === 'swap') el.loop = false;
+  el.onended = () => next(t);
+  el.onerror = () => { emit({ audio: 'error', error: `clip failed: ${id}` }); next(t); };
+  el.src = `clips/${id}.m4a`;
+  el.play().then(() => { if (status.error) emit({ audio: 'playing', error: null }); })
+    .catch(e => { emit({ audio: 'error', error: `play ${id}: ${e}` }); next(t); });
+}
+
+// Cancels whatever is playing or queued and plays these clips in order.
+export function playClips(ids) {
+  if (!started) return;
+  token += 1;
+  queue = [...ids];
+  next(token);
+}
+
+async function acquireWake() {
+  try {
+    wake = await navigator.wakeLock.request('screen');
+    emit({ wake: true });
+    wake.addEventListener('release', () => emit({ wake: false }));
+  } catch (e) { emit({ wake: false }); }
+}
+
+export async function startAudio(handlers) {
+  if (started) return;
+  started = true;
+  silentUrl = makeSilentWav();
+  loopEl = new Audio();
+  voiceEl = new Audio();
+  loopEl.addEventListener('pause', () => emit({ audio: 'paused' }));
+  loopEl.addEventListener('play', () => emit({ audio: 'playing' }));
+  loopEl.src = silentUrl;
+  loopEl.loop = true;
+  try { await loopEl.play(); emit({ audio: 'playing', error: null }); }
+  catch (e) { emit({ audio: 'error', error: 'start: ' + e }); }
+  await acquireWake();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && (!wake || wake.released)) acquireWake();
+  });
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession;
+    ms.metadata = new MediaMetadata({ title: 'Prev = P1 | Next = P2 | Pause = undo', artist: 'Tennis score' });
+    const h = (action, fn) => { try { ms.setActionHandler(action, fn); } catch (_) { /* unsupported */ } };
+    h('previoustrack', handlers.p1);
+    h('seekbackward', handlers.p1);
+    h('nexttrack', handlers.p2);
+    h('seekforward', handlers.p2);
+    const undo = () => { handlers.undo(); ms.playbackState = 'playing'; if (loopEl.paused) loopEl.play().catch(() => {}); };
+    h('pause', undo);
+    h('play', undo);
+    ms.playbackState = 'playing';
+  }
+}
