@@ -27,7 +27,7 @@ function scoreCall(match) {
   return [g.server, g.receiver];
 }
 
-// All scores are read from the serving player's side first.
+// Point scores are read server first; game, set and match scores are read Player one first.
 export function callFor(match) {
   const e = match.lastEvent;
   if (!e) return [];
@@ -35,14 +35,13 @@ export function callFor(match) {
     // overall score: numbers only, Player one's count first in every set
     return ['game-set-match', player(e.side), ...match.sets.flatMap(([a, b]) => [num(a), num(b)])];
   }
-  const s = match.server;
   let ids;
   if (e.type === 'set') {
     const wins = [0, 0];
     for (const [a, b] of match.sets) wins[a > b ? 0 : 1] += 1;
-    ids = ['set', player(e.side), num(wins[s]), num(wins[1 - s])];
+    ids = ['set', player(e.side), num(wins[0]), num(wins[1])];
   } else if (e.type === 'game') {
-    ids = [player(e.side), num(match.games[s]), num(match.games[1 - s])];
+    ids = [player(e.side), num(match.games[0]), num(match.games[1])];
   } else {
     ids = scoreCall(match);
   }
