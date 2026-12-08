@@ -11,6 +11,7 @@ export function displayModel(m) {
   else { points = ['', '']; points[m.server] = L[g.server]; points[1 - m.server] = L[g.receiver]; }
   return {
     sets: m.sets, games: m.games, points, server: m.server,
+    serveSide: (m.points[0] + m.points[1]) % 2 === 0 ? 'right' : 'left',
     tiebreak: m.tiebreak || m.superTiebreak,
     banner: m.winner === null ? '' : `Player ${m.winner === 0 ? 'one' : 'two'} wins`,
   };
