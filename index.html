@@ -75,6 +75,10 @@
   </div>
   <div class="card"><h2>Audio tips</h2>
     <p class="hint">Use a Bluetooth speaker on court. Volume follows the phone's volume buttons. Keep the match screen open for reliable Watch control.</p></div>
+  <div class="card"><h2>Backup</h2>
+    <div class="field"><label>Match history</label><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
+    <input id="importFile" type="file" accept=".json,application/json" hidden>
+    <p class="hint">Export opens the share sheet: choose Save to Files. Import reads that file back, so history survives a reinstall or moves to another phone.</p></div>
   <button id="clearHistory" class="btn ghost">Clear match history</button>
 </section>
 

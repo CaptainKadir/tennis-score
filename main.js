@@ -9,7 +9,7 @@ import { loadPrefs, savePrefs } from './prefs.js';
 import { elapsedMs, pauseClock, resumeClock } from './clock.js';
 import { rematchSettings } from './rematch.js';
 import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
-import { makeEntry, addEntry, loadHistory, deleteEntry, formatDuration, summaryText } from './history.js';
+import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
 const $ = id => document.getElementById(id);
 let match = null;
@@ -234,6 +234,23 @@ $('previewVoice').onclick = () => { const a = new Audio(`clips/${prefs.announcer
 $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyTheme();
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
 $('theme').onchange = () => { prefs = { ...prefs, theme: $('theme').value }; savePrefs(localStorage, prefs); applyTheme(); };
+$('exportHistory').onclick = async () => {
+  const name = `tennis-history-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([exportHistory(localStorage)], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (_) { /* cancelled */ }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('importHistory').onclick = () => $('importFile').click();
+$('importFile').onchange = async () => {
+  const f = $('importFile').files[0]; $('importFile').value = '';
+  if (!f) return;
+  const r = f.size > 1e6 ? null : importHistory(localStorage, await f.text());
+  toast(r ? `Imported ${r.added} match${r.added === 1 ? '' : 'es'}${r.skipped ? `, skipped ${r.skipped}` : ''}` : 'Not a Tennis Score backup');
+};
 $('clearHistory').onclick = () => { if (confirm('Delete all saved matches?')) { localStorage.removeItem('tennis-history-v1'); toast('History cleared'); } };
 
 for (const tab of document.querySelectorAll('.tab')) {

@@ -40,3 +40,42 @@ export function summaryText(e) {
   const sets = e.sets.map(([a, b]) => (w === 0 ? `${a}-${b}` : `${b}-${a}`)).join(' ');
   return `${e.names[w]} d. ${e.names[l]} ${sets} (${formatDuration(e.durationSec)})`;
 }
+
+// ---------- backup: export to a file, import from one ----------
+const APP = 'tennis-score';
+const isInt = n => Number.isInteger(n) && n >= 0 && n <= 99;
+
+function cleanEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const ok = typeof e.id === 'string' && e.id && e.id.length <= 64
+    && typeof e.date === 'string' && !Number.isNaN(Date.parse(e.date))
+    && Array.isArray(e.names) && e.names.length === 2 && e.names.every(n => typeof n === 'string' && n.length <= 40)
+    && Array.isArray(e.sets) && e.sets.length <= 5 && e.sets.every(s => Array.isArray(s) && s.length === 2 && s.every(isInt))
+    && (e.winner === 0 || e.winner === 1)
+    && Number.isFinite(e.durationSec) && e.durationSec >= 0
+    && typeof e.format === 'string' && e.format.length <= 20;
+  if (!ok) return null;
+  return { id: e.id, date: e.date, names: [...e.names], sets: e.sets.map(s => [...s]), winner: e.winner, durationSec: e.durationSec, format: e.format };
+}
+
+export function exportHistory(storage) {
+  return JSON.stringify({ app: APP, version: 1, exportedAt: new Date().toISOString(), entries: loadHistory(storage) }, null, 2);
+}
+
+// Merge a backup into the saved history. Returns {added, skipped}, or null if the text is not a backup.
+export function importHistory(storage, text) {
+  let data;
+  try { data = JSON.parse(text); } catch (_) { return null; }
+  if (!data || data.app !== APP || !Array.isArray(data.entries)) return null;
+  const have = loadHistory(storage);
+  const ids = new Set(have.map(e => e.id));
+  const fresh = [];
+  let skipped = 0;
+  for (const raw of data.entries) {
+    const e = cleanEntry(raw);
+    if (!e || ids.has(e.id)) { skipped++; continue; }
+    ids.add(e.id); fresh.push(e);
+  }
+  save(storage, [...have, ...fresh].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)));
+  return { added: fresh.length, skipped };
+}
