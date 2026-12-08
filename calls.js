@@ -7,7 +7,7 @@ const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'sev
 export const CLIP_TEXT = {
   love: 'Love', fifteen: 'Fifteen', thirty: 'Thirty', forty: 'Forty',
   deuce: 'Deuce', advantage: 'Advantage',
-  game: 'Game', set: 'Set', games: 'Games,', sets: 'Sets,',
+  set: 'Set',
   'game-set-match': 'Game, set, match,',
   'player-one': 'Player one', 'player-two': 'Player two',
   undo: 'Undo', ready: 'Ready',
@@ -40,9 +40,9 @@ export function callFor(match) {
   if (e.type === 'set') {
     const wins = [0, 0];
     for (const [a, b] of match.sets) wins[a > b ? 0 : 1] += 1;
-    ids = ['set', player(e.side), 'sets', num(wins[s]), num(wins[1 - s])];
+    ids = ['set', player(e.side), num(wins[s]), num(wins[1 - s])];
   } else if (e.type === 'game') {
-    ids = ['game', player(e.side), 'games', num(match.games[s]), num(match.games[1 - s])];
+    ids = [player(e.side), num(match.games[s]), num(match.games[1 - s])];
   } else {
     ids = scoreCall(match);
   }
