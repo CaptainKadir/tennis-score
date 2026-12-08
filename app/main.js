@@ -349,4 +349,13 @@ onStatus(s => {
   if (s.error) { const span = document.createElement('span'); span.className = 'err'; span.textContent = ` · ${s.error}`; el.append(span); }
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js');
+  // A new version took over. Reload at once when no match is running; otherwise wait so a live match is never interrupted.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (!match) location.reload(); else toast('Update installed. It applies next time you open the app.');
+  });
+}
+if ('caches' in window) caches.keys().then(k => { $('appVersion').textContent = k.filter(n => n.startsWith('tennis-')).join(', ') || 'not cached'; });
