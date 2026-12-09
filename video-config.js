@@ -1,0 +1,49 @@
+// Pure rules for the Video settings: what to ask the camera for, how fast it records, what we actually got.
+export const DEFAULT_VIDEO = { orientation: 'portrait', lens: 'wide', fps: 30 };
+
+export function normalizeVideo(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  return {
+    orientation: ['portrait', 'landscape'].includes(o.orientation) ? o.orientation : DEFAULT_VIDEO.orientation,
+    lens: ['wide', 'ultra'].includes(o.lens) ? o.lens : DEFAULT_VIDEO.lens,
+    fps: o.fps === 60 ? 60 : 30,
+  };
+}
+
+// ~4.5 Mbps at 30 fps (≈2 GB/hour), ~9 Mbps at 60 fps (≈4 GB/hour).
+export const bitrateFor = fps => (fps === 60 ? 9_000_000 : 4_500_000);
+export const gbPerHour = bps => bps * 3600 / 8 / 1e9;
+export const fpsHint = fps => (fps === 60 ? '60 fps uses about 4 GB/hour' : '');
+
+// Free-space limits scale with bitrate so a 60 fps match gets the same number of minutes of headroom.
+export function thresholds(bps = 4_500_000) {
+  const k = bps / 4_500_000;
+  return { refuse: 150e6 * k, stop: 60e6 * k, low: 1e9 * k };
+}
+
+export function buildConstraints(cfg, deviceId) {
+  const portrait = cfg.orientation === 'portrait';
+  const video = { width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 }, frameRate: { ideal: cfg.fps } };
+  if (deviceId) video.deviceId = { exact: deviceId }; else video.facingMode = { ideal: 'environment' };
+  return { video, audio: false };
+}
+
+// enumerateDevices() entry for the back ultra wide camera. Labels are empty until camera permission is granted.
+export function pickUltraWide(devices) {
+  return (devices ?? []).find(d => d.kind === 'videoinput' && /ultra.?wide/i.test(d.label || '') && !/front/i.test(d.label)) ?? null;
+}
+
+// What track.getSettings() says we got versus what was asked.
+export function assess(cfg, s = {}) {
+  const warnings = [];
+  const w = s.width, h = s.height;
+  const fps = s.frameRate ? Math.round(s.frameRate) : cfg.fps;
+  const portrait = cfg.orientation === 'portrait';
+  if (w && h) {
+    const isPortrait = h > w;
+    if (isPortrait !== portrait) warnings.push(`Got ${isPortrait ? 'portrait' : 'landscape'} video, not ${cfg.orientation}`);
+    else if (Math.min(w, h) < 1000) warnings.push(`Got ${w}×${h}, lower than 1080p`);
+  }
+  if (s.frameRate && fps < cfg.fps - 2) warnings.push(`Got ${fps} fps, not ${cfg.fps}`);
+  return { text: w && h ? `${w}×${h} at ${fps} fps` : 'Unknown resolution', warnings, width: w ?? null, height: h ?? null, fps };
+}

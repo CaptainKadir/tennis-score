@@ -1,9 +1,9 @@
-// Camera recorder (1080p, ~4.5 Mbps ≈ 2 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
 // Video only on purpose: no mic means the announcer is never captured and the iOS audio session is left alone.
 import { pickMime } from './recording-timeline.js';
+import { DEFAULT_VIDEO, normalizeVideo, buildConstraints, pickUltraWide, assess, bitrateFor, thresholds } from './video-config.js';
 
-const LOW_FREE = 60e6;        // stop before the disk fills so the save can still succeed
-const REFUSE_FREE = 150e6;    // do not even start with less than this free
+// Free-space limits (stop mid-recording / refuse to start) come from thresholds(bitrate): 60 MB / 150 MB at 4.5 Mbps, doubled at 9 Mbps.
 const START_TIMEOUT = 6000;   // a camera that never delivers frames must not leave the UI stuck on "recording"
 
 export function errorCode(e) {
@@ -22,7 +22,6 @@ export const MESSAGES = {
   failed: 'Could not start the camera',
 };
 
-const VIDEO = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false };
 const SLICE_MS = 1000;        // MediaRecorder timeslice
 const FLUSH_MS = 10_000;      // chunks are handed to the app (to persist) in ~10 s batches, so a page kill loses about that much
 
@@ -44,6 +43,7 @@ export function createRecorder(env = {}) {
     pending = []; lastFlush = now();
     emit('chunk', { id, seq: seq++, blob, size: bytes, durationMs: Math.max(0, now() - t0) });
   }
+  let cfg = { ...DEFAULT_VIDEO }, info = null;
   let stream = null, mr = null, chunks = [], bytes = 0, t0 = 0, wake = null, mime = '', timer = null, id = null, finished = null, onDoneResolve = null;
 
   const emit = (k, v) => listeners[k].forEach(f => f(v));
@@ -69,6 +69,36 @@ export function createRecorder(env = {}) {
     stream = null; wake = null; mr = null; previewing = false;
   }
 
+  const gum = c => nav.mediaDevices.getUserMedia(c);
+  // Open the camera for the current settings. Ultra wide needs camera permission before enumerateDevices() shows
+  // labels, so: open the default back camera, look for the ultra wide, and reopen with its deviceId if found.
+  async function acquire() {
+    const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
+    let s, lensNotice = '';
+    try { s = await gum(buildConstraints(cfg)); } catch (e) { throw fail(errorCode(e)); }
+    if (cfg.lens === 'ultra') {
+      let devices = []; try { devices = await nav.mediaDevices.enumerateDevices(); } catch (_) { /* no labels */ }
+      const u = pickUltraWide(devices);
+      const cur = s.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (!u) lensNotice = 'Ultra wide not available, using Wide';
+      else if (u.deviceId !== cur) {
+        s.getTracks().forEach(t => t.stop());
+        try { s = await gum(buildConstraints(cfg, u.deviceId)); }
+        catch (_) {
+          lensNotice = 'Ultra wide could not start, using Wide';
+          try { s = await gum(buildConstraints(cfg)); } catch (e) { throw fail(errorCode(e)); }
+        }
+      }
+    }
+    const track = s.getVideoTracks()[0];
+    if (cfg.fps === 60 && (track?.getSettings?.().frameRate ?? 60) < 58) {
+      try { await track.applyConstraints({ frameRate: { exact: 60 } }); } catch (_) { /* stays at what the camera gave */ }
+    }
+    info = { ...assess(cfg, track?.getSettings?.() ?? {}), lensNotice };
+    return s;
+  }
+  const limits = () => thresholds(bitrateFor(cfg.fps));
+
   async function freeBytes() {
     try { const e = await nav.storage?.estimate?.(); return e && e.quota ? e.quota - (e.usage ?? 0) : Infinity; } catch (_) { return Infinity; }
   }
@@ -79,13 +109,18 @@ export function createRecorder(env = {}) {
     get stream() { return stream; },
     get mime() { return mime; },
     get previewing() { return previewing; },
+    // Applies to the next recording (or preview). What was actually obtained is in `info` after preview()/start().
+    configure(v) { cfg = normalizeVideo(v); },
+    get config() { return cfg; },
+    get info() { return info; },
+    get bitrate() { return bitrateFor(info?.fps ?? cfg.fps); },
     // Camera on, not recording: for framing. Needs a tap. start() reuses this stream.
     async preview() {
       if (stream) return stream;
       const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
       if (!supported()) throw fail('unsupported');
-      if ((await freeBytes()) < REFUSE_FREE) throw fail('lowstorage');
-      try { stream = await nav.mediaDevices.getUserMedia(VIDEO); } catch (e) { throw fail(errorCode(e)); }
+      if ((await freeBytes()) < limits().refuse) throw fail('lowstorage');
+      stream = await acquire();
       previewing = true; return stream;
     },
     discardPreview() { if (previewing && !mr) { stream?.getTracks().forEach(t => t.stop()); stream = null; previewing = false; } },
@@ -99,13 +134,11 @@ export function createRecorder(env = {}) {
       if (mr) return id;
       const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
       if (!supported()) throw fail('unsupported');
-      if ((await freeBytes()) < REFUSE_FREE) throw fail('lowstorage');
-      if (!stream) {
-        try { stream = await nav.mediaDevices.getUserMedia(VIDEO); } catch (e) { throw fail(errorCode(e)); }
-      }
+      if ((await freeBytes()) < limits().refuse) throw fail('lowstorage');
+      if (!stream) stream = await acquire();
       previewing = false;
       mime = pickMime(MR);
-      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 }) : new MR(stream); }
+      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: bitrateFor(info?.fps ?? cfg.fps) }) : new MR(stream); }
       catch (_) { release(); throw fail('failed'); }
       chunks = []; pending = []; bytes = 0; seq = 0; lastFlush = now(); id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       finished = new Promise(r => { onDoneResolve = r; });
@@ -133,7 +166,7 @@ export function createRecorder(env = {}) {
       await lock();
       doc?.addEventListener?.('visibilitychange', onVisible);
       win?.addEventListener?.('pagehide', onHide);
-      timer = every(async () => { if ((await freeBytes()) - bytes < LOW_FREE) interrupt('lowstorage'); }, 10_000);
+      timer = every(async () => { if ((await freeBytes()) - bytes < limits().stop) interrupt('lowstorage'); }, 10_000);
       emit('change', true);
       return id;
     },

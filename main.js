@@ -19,6 +19,7 @@ import { createVideoStore } from './video-store.js';
 import { addPoint, trimToHistory, clipTime, formatBytes, scoreLabel } from './recording-timeline.js';
 import { pointTags } from './tags.js';
 import { storageStatus, oldestPlan } from './video-policy.js';
+import { bitrateFor, gbPerHour, fpsHint } from './video-config.js';
 import { createClipViewer } from './clip-viewer.js';
 import { isDone } from './video-store.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
@@ -28,6 +29,7 @@ let match = null;
 let prefs = loadPrefs(localStorage);
 let lastPts = ['', ''];
 const recorder = createRecorder();
+recorder.configure(prefs.video);
 const videos = createVideoStore();
 let matchHasVideo = false;     // this match has (or had) a recording: shows Review clips
 let timeline = [];            // clips for the recording(s) of the running match
@@ -214,7 +216,7 @@ let recNotice = '';                      // visible state after an unexpected st
 const flag = { set: k => { try { localStorage.setItem(REC_FLAG, String(k)); } catch (_) { /* private mode */ } }, get: () => { try { return localStorage.getItem(REC_FLAG); } catch (_) { return null; } }, clear: () => { try { localStorage.removeItem(REC_FLAG); } catch (_) { /* ignore */ } } };
 const queue = (fn, onErr) => { saving = saving.then(fn).catch(e => { onErr?.(e); }); return saving; };
 async function storageNow() {
-  try { return storageStatus(await navigator.storage?.estimate?.()); } catch (_) { return storageStatus(null); }
+  try { return storageStatus(await navigator.storage?.estimate?.(), recorder.bitrate); } catch (_) { return storageStatus(null); }
 }
 const freeText = st => st.free == null ? '' : `${formatBytes(st.free)} free${st.level === 'ok' ? '' : st.level === 'critical' ? '. Too little to record: free up space in Settings' : '. Low: free up space in Settings'}`;
 
@@ -229,7 +231,20 @@ function updateRecUI() {
   $('recNote').hidden = !recNotice || recorder.active; $('recNote').textContent = recNotice;
   $('reviewBtn').hidden = row.hidden || !(recorder.active || matchHasVideo);
   $('recBadge').hidden = !recorder.active; $('recBadge').textContent = t;
+  paintVideoSettings();
 }
+// Settings > Video: applies to the next recording, so the controls are locked while one is running.
+function paintVideoSettings() {
+  const v = prefs.video, lock = recorder.active;
+  for (const [id, val] of [['vOrient', v.orientation], ['vLens', v.lens], ['vFps', String(v.fps)]]) { $(id).value = val; $(id).disabled = lock; }
+  const gb = gbPerHour(bitrateFor(v.fps)).toFixed(1).replace('.0', '');
+  $('vHint').textContent = `${lock ? 'Locked while recording: stop the recording to change these. ' : 'Changes apply to the next recording. '}About ${gb} GB per hour.${v.fps === 60 ? ` ${fpsHint(60)}.` : ''}`;
+  $('recPreview').classList.toggle('portrait', (recorder.info ? recorder.info.height > recorder.info.width : v.orientation === 'portrait'));
+}
+function setVideoPref(k, val) { prefs = { ...prefs, video: { ...prefs.video, [k]: val } }; savePrefs(localStorage, prefs); recorder.configure(prefs.video); paintVideoSettings(); }
+$('vOrient').onchange = () => setVideoPref('orientation', $('vOrient').value);
+$('vLens').onchange = () => setVideoPref('lens', $('vLens').value);
+$('vFps').onchange = () => setVideoPref('fps', Number($('vFps').value));
 $('reviewBtn').onclick = () => { if (match) openDetail(null, true); };
 setInterval(() => { if (recorder.active) updateRecUI(); }, 1000);
 recorder.on('change', on => {
@@ -289,6 +304,7 @@ async function beginRecording() {
   try { await recorder.start(); }
   catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
   matchHasVideo = true; recNotice = '';
+  const note = [recorder.info?.lensNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
   const id = recorder.id, matchKey = match.startedAt;
   flag.set(matchKey);
   queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, status: 'recording', createdAt: Date.now() }));
@@ -303,6 +319,14 @@ async function openFraming() {
   try { await recorder.preview(); }
   catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
   const v = $('framePreview'); v.srcObject = recorder.stream; v.play().catch(() => {});
+  const inf = recorder.info, portrait = inf.height ? inf.height > inf.width : recorder.config.orientation === 'portrait';
+  $('frameBox').classList.toggle('portrait', portrait);
+  $('frameGot').textContent = `Recording ${inf.text}, ${recorder.config.lens === 'ultra' && !inf.lensNotice ? 'ultra wide' : 'wide'} lens. ${fpsHint(inf.fps)}`.trim();
+  const warns = [inf.lensNotice, ...inf.warnings].filter(Boolean);
+  $('frameWarn').hidden = !warns.length; $('frameWarn').textContent = warns.join('. ');
+  $('frameTip').textContent = portrait
+    ? 'Prop the phone upright on a fence or tripod, behind the baseline. Turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.'
+    : 'Prop the phone on a fence or tripod, behind the baseline. Hold it landscape and turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.';
   $('frameFree').textContent = freeText(await storageNow());
   $('frameStart').disabled = false; framingGo = false;
   fr.showModal();
@@ -548,6 +572,7 @@ $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyThe
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
 $('headsetUndo').value = String(prefs.headsetUndo);
 $('headsetUndo').onchange = () => { prefs = { ...prefs, headsetUndo: $('headsetUndo').value === 'true' }; savePrefs(localStorage, prefs); };
+paintVideoSettings();
 $('theme').onchange = () => { prefs = { ...prefs, theme: $('theme').value }; savePrefs(localStorage, prefs); applyTheme(); };
 async function doExport() {
   const name = `tennis-history-${new Date().toISOString().slice(0, 10)}.json`;

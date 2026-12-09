@@ -2,7 +2,8 @@
 // DOM ids live in index.html (#dClips and children). Recording metas come from the caller as
 // {id, entries, durationMs, size, stars, trims, createdAt, blob?}; `blob` is set for a live snapshot.
 import { clipsFor, clipTime, playWindow, filterClips } from './recording-timeline.js';
-import { shareText } from './video-policy.js';
+import { clipShareText, clipFileName } from './video-policy.js';
+import { cutMp4, blobSource } from './mp4-cut.js';
 import { isDone } from './video-store.js';
 
 const $ = id => document.getElementById(id);
@@ -13,6 +14,7 @@ export function createClipViewer({ videos, toast, formatBytes }) {
   const player = $('clipPlayer');
   let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0 };
   let exportFiles = null;
+  let needTap = false, clipFile = null; // {key, file} prepared single-point file, kept so a second tap can share it inside a fresh gesture
 
   const stars = meta => new Set(meta.stars ?? []);
   const visible = () => st.metas.flatMap(meta =>
@@ -22,7 +24,7 @@ export function createClipViewer({ videos, toast, formatBytes }) {
     player.pause(); player.removeAttribute('src'); player.load(); player.hidden = true; player.ontimeupdate = null;
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
-    exportFiles = null;
+    exportFiles = null; clipFile = null; needTap = false; player.classList.remove('portrait');
     for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare']) $(id).hidden = true;
   }
 
@@ -38,6 +40,7 @@ export function createClipViewer({ videos, toast, formatBytes }) {
         st = { ...st, url: URL.createObjectURL(blob), rec: meta.id, blob };
         player.src = st.url; player.hidden = false;
         await new Promise((res, rej) => { player.onloadedmetadata = res; player.onerror = () => rej(new Error('decode')); });
+        player.classList.toggle('portrait', player.videoHeight > player.videoWidth);
       }
       st.cur = item;
       const dur = Math.min(meta.durationMs, (player.duration || Infinity) * 1000);
@@ -55,6 +58,8 @@ export function createClipViewer({ videos, toast, formatBytes }) {
     const { meta, clip } = st.cur;
     $('clipNow').hidden = $('clipTools').hidden = false;
     $('clipTrim').hidden = false; $('cShare').hidden = false;
+    if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
+    $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
     $('trimLead').textContent = `${Math.round((clip.startMs - w.startMs) / 1000)}s`;
     $('trimTail').textContent = `${Math.round((w.endMs - clip.endMs) / 1000)}s`;
@@ -138,14 +143,52 @@ export function createClipViewer({ videos, toast, formatBytes }) {
     for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     return true;
   }
-  // iOS cannot cut a clip out of a MediaRecorder file without re-encoding, so Share clip sends the whole
-  // recording with the start time in the message. The blob is already loaded for playback, so the share
-  // call stays inside the tap.
+  // Does the browser decode this cut file? Resolves with its duration in ms, or 0.
+  function probe(blob) {
+    return new Promise(res => {
+      const v = document.createElement('video'), url = URL.createObjectURL(blob);
+      const end = ms => { clearTimeout(t); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(ms); };
+      const t = setTimeout(() => end(0), 5000);
+      v.muted = true; v.preload = 'metadata'; v.onloadedmetadata = () => end(Math.round((v.duration || 0) * 1000)); v.onerror = () => end(0);
+      v.src = url;
+    });
+  }
+  // One point as its own file: cut the fragmented MP4 on keyframe/fragment boundaries (no re-encode), check it
+  // loads, and fall back to the whole recording (with a toast saying so) if it cannot be cut or does not decode.
+  async function prepareClip() {
+    const { meta, clip } = st.cur, i = st.metas.indexOf(meta), part = st.metas.length > 1 ? i + 1 : 0;
+    const w = playWindow(clip, meta.durationMs, meta.trims?.[clip.pid]);
+    const key = `${meta.id}|${clip.pid}|${w.startMs}|${w.endMs}`;
+    if (clipFile?.key === key) return clipFile;
+    const type = st.blob.type || meta.mime || '';
+    const whole = (why) => {
+      if (why) toast(why);
+      return { key, text: clipShareText(clip, st.title, { whole: true }), file: new File([st.blob], fileName(meta, i), { type }) };
+    };
+    if (!type.includes('mp4')) return (clipFile = whole(type.includes('webm') ? 'This browser records WebM, which cannot be cut: sharing the whole recording' : ''));
+    try {
+      const cut = await cutMp4(blobSource(st.blob), w.startMs, w.endMs);
+      if (!cut) return (clipFile = whole('Could not cut this clip: sharing the whole recording'));
+      const blob = new Blob(cut.parts, { type: 'video/mp4' });
+      const dur = await probe(blob);
+      if (!dur || dur < cut.durationMs * 0.5) return (clipFile = whole('The cut clip would not play: sharing the whole recording'));
+      return (clipFile = { key, text: clipShareText(clip, st.title, { whole: false, offsetMs: cut.offsetMs }), file: new File([blob], clipFileName(st.names, clip.n, 'mp4', part), { type: 'video/mp4' }) });
+    } catch (_) { return (clipFile = whole('Could not cut this clip: sharing the whole recording')); }
+  }
   async function shareClip() {
+    const btn = $('cShare');
     if (!st.cur || !st.blob) { toast('Play a clip first'); return; }
-    const { meta, clip } = st.cur, i = st.metas.indexOf(meta);
-    const file = new File([st.blob], fileName(meta, i), { type: st.blob.type || meta.mime });
-    try { await shareFiles([file], shareText(clip, st.title)); } catch (_) { toast('Could not share the video'); }
+    try {
+      if (!clipFile || clipFile.key.split('|')[1] !== st.cur.clip.pid) { btn.textContent = 'Preparing…'; btn.disabled = true; }
+      const prepared = await prepareClip();
+      btn.disabled = false;
+      await shareFiles([prepared.file], prepared.text);
+      needTap = false; btn.textContent = 'Save clip';
+    } catch (e) {
+      btn.disabled = false;
+      // The share sheet wants a fresh tap once preparing took a while: the file is kept, so the next tap shares at once.
+      if (clipFile) { needTap = true; btn.textContent = 'Tap again to save'; } else { btn.textContent = 'Save clip'; toast('Could not save the clip'); }
+    }
   }
   async function exportAll() {
     const btn = $('cExport');

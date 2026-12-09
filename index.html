@@ -93,6 +93,10 @@
   <div class="card"><h2>Audio tips</h2>
     <p class="hint">Use a Bluetooth speaker on court. Volume follows the phone's volume buttons. Keep the match screen open for reliable Watch control.</p></div>
   <div class="card"><h2>Video</h2>
+    <div class="field"><label for="vOrient">Orientation</label><select id="vOrient"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+    <div class="field"><label for="vLens">Lens</label><select id="vLens"><option value="wide">Wide</option><option value="ultra">Ultra wide 0.5×</option></select></div>
+    <div class="field"><label for="vFps">Frame rate</label><select id="vFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></div>
+    <p id="vHint" class="hint"></p>
     <div class="field"><span class="lbl">Stored videos</span><span id="videoSize" class="hint">…</span></div>
     <div class="field"><span class="lbl">Free space</span><span id="videoFree" class="hint">…</span></div>
     <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
@@ -131,7 +135,7 @@
         <span class="lbl">Lead <b id="trimLead">3s</b></span><button id="trimLeadMinus" class="linkbtn" aria-label="Shorter lead">−</button><button id="trimLeadPlus" class="linkbtn" aria-label="Longer lead">+</button>
         <span class="lbl">Tail <b id="trimTail">2s</b></span><button id="trimTailMinus" class="linkbtn" aria-label="Shorter tail">−</button><button id="trimTailPlus" class="linkbtn" aria-label="Longer tail">+</button>
       </div>
-      <div class="duo"><button id="cShare" class="btn ghost" hidden>Share clip</button><button id="cExport" class="btn ghost">Export video</button></div>
+      <div class="duo"><button id="cShare" class="btn ghost" hidden>Save clip</button><button id="cExport" class="btn ghost">Export video</button></div>
       <div id="clipList" class="stack clips"></div>
       <div class="field"><span id="clipSize" class="hint"></span><button id="dDelVideo" class="linkbtn del">Delete video</button></div>
     </div>
@@ -142,8 +146,10 @@
 <dialog id="frame" aria-label="Frame the court">
   <div class="stack">
     <h2>Frame the court</h2>
-    <div class="framebox"><video id="framePreview" muted playsinline></video><div class="grid3" aria-hidden="true"></div></div>
-    <p class="hint">Prop the phone on a fence or tripod, behind the baseline. Hold it landscape and turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.</p>
+    <div id="frameBox" class="framebox"><video id="framePreview" muted playsinline></video><div class="grid3" aria-hidden="true"></div></div>
+    <p id="frameGot" class="hint" role="status"></p>
+    <p id="frameWarn" class="recnote" role="status" hidden></p>
+    <p id="frameTip" class="hint"></p>
     <p id="frameFree" class="hint"></p>
     <div class="duo"><button id="frameCancel" class="btn ghost">Cancel</button><button id="frameStart" class="btn primary">Start recording</button></div>
   </div>
