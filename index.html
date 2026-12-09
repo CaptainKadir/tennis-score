@@ -12,7 +12,7 @@
 <title>Tennis Score</title>
 </head>
 <body data-tab="play">
-<header class="top"><h1>Tennis Score</h1><button id="clock" class="clockbtn" aria-label="Match time, tap to pause" hidden></button></header>
+<header class="top"><h1>Tennis Score</h1><span id="recBadge" class="recbadge" role="status" hidden></span><button id="clock" class="clockbtn" aria-label="Match time, tap to pause" hidden></button></header>
 
 <section id="view-play" class="view">
   <div id="setup" class="stack">
@@ -51,6 +51,12 @@
       <button id="undo" class="btn ghost">Undo point</button>
       <button id="editScore" class="btn ghost">Edit score</button>
     </div>
+    <div id="recRow" class="recrow" hidden>
+      <button id="recBtn" class="btn ghost"><span class="recdot" aria-hidden="true"></span><span id="recLabel">Record video</span></button>
+      <button id="reviewBtn" class="btn ghost" hidden>Review clips</button>
+      <video id="recPreview" muted playsinline hidden aria-label="Camera preview"></video>
+      <p id="recNote" class="recnote" role="status" hidden></p>
+    </div>
     <div id="endActions" class="stack" hidden>
       <button id="share" class="btn primary">Share result</button>
       <button id="rematch" class="btn primary">Rematch</button>
@@ -85,6 +91,12 @@
     <div class="field"><span class="lbl">App version</span><span id="appVersion" class="hint">…</span></div></div>
   <div class="card"><h2>Audio tips</h2>
     <p class="hint">Use a Bluetooth speaker on court. Volume follows the phone's volume buttons. Keep the match screen open for reliable Watch control.</p></div>
+  <div class="card"><h2>Video</h2>
+    <div class="field"><span class="lbl">Stored videos</span><span id="videoSize" class="hint">…</span></div>
+    <div class="field"><span class="lbl">Free space</span><span id="videoFree" class="hint">…</span></div>
+    <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
+    <div class="field"><label for="deleteVideos">Everything</label><button id="deleteVideos" class="linkbtn del">Delete all videos</button></div>
+    <p class="hint">Record from the match screen. Video only, no sound. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
   <div class="card"><h2>Backup</h2>
     <div class="field"><span class="lbl">Match history</span><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>
@@ -103,8 +115,36 @@
     <div id="dTitle" class="dtitle"></div>
     <table id="dTable" class="dtable"></table>
     <div id="dFacts" class="hint"></div>
-    <div class="duo"><button id="dShare" class="btn ghost">Share</button><button id="dDelete" class="btn ghost del">Delete</button></div>
+    <div id="dClips" class="stack" hidden>
+      <h2>Clips</h2>
+      <div id="clipFilters" class="chips" role="group" aria-label="Filter clips"></div>
+      <div id="playerWrap"><video id="clipPlayer" controls playsinline hidden aria-label="Point clip"></video></div>
+      <div id="clipNow" class="clipnow" hidden></div>
+      <div id="clipTools" class="cliptools" hidden>
+        <button id="cPrev" class="btn ghost" aria-label="Previous point">‹ Prev</button>
+        <button id="cNext" class="btn ghost" aria-label="Next point">Next ›</button>
+        <button id="cSpeed" class="btn ghost" aria-label="Playback speed">1×</button>
+        <button id="cStar" class="btn ghost" aria-label="Star this point">☆</button>
+      </div>
+      <div id="clipTrim" class="triml" hidden>
+        <span class="lbl">Lead <b id="trimLead">3s</b></span><button id="trimLeadMinus" class="linkbtn" aria-label="Shorter lead">−</button><button id="trimLeadPlus" class="linkbtn" aria-label="Longer lead">+</button>
+        <span class="lbl">Tail <b id="trimTail">2s</b></span><button id="trimTailMinus" class="linkbtn" aria-label="Shorter tail">−</button><button id="trimTailPlus" class="linkbtn" aria-label="Longer tail">+</button>
+      </div>
+      <div class="duo"><button id="cShare" class="btn ghost" hidden>Share clip</button><button id="cExport" class="btn ghost">Export video</button></div>
+      <div id="clipList" class="stack clips"></div>
+      <div class="field"><span id="clipSize" class="hint"></span><button id="dDelVideo" class="linkbtn del">Delete video</button></div>
+    </div>
+    <div id="dActions" class="duo"><button id="dShare" class="btn ghost">Share</button><button id="dDelete" class="btn ghost del">Delete</button></div>
     <button id="dClose" class="btn primary">Close</button>
+  </div>
+</dialog>
+<dialog id="frame" aria-label="Frame the court">
+  <div class="stack">
+    <h2>Frame the court</h2>
+    <div class="framebox"><video id="framePreview" muted playsinline></video><div class="grid3" aria-hidden="true"></div></div>
+    <p class="hint">Prop the phone on a fence or tripod, behind the baseline. Hold it landscape and turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.</p>
+    <p id="frameFree" class="hint"></p>
+    <div class="duo"><button id="frameCancel" class="btn ghost">Cancel</button><button id="frameStart" class="btn primary">Start recording</button></div>
   </div>
 </dialog>
 <dialog id="welcome" aria-label="Welcome guide">

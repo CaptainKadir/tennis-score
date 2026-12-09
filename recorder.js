@@ -1,0 +1,164 @@
+// Camera recorder (720p, ~1.8 Mbps ≈ 0.8 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Video only on purpose: no mic means the announcer is never captured and the iOS audio session is left alone.
+import { pickMime } from './recording-timeline.js';
+
+const LOW_FREE = 60e6;        // stop before the disk fills so the save can still succeed
+const REFUSE_FREE = 150e6;    // do not even start with less than this free
+const START_TIMEOUT = 6000;   // a camera that never delivers frames must not leave the UI stuck on "recording"
+
+export function errorCode(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'denied';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError' || n === 'DevicesNotFoundError') return 'nocamera';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'busy';
+  return 'failed';
+}
+export const MESSAGES = {
+  denied: 'Camera blocked. Allow it in Settings > Safari (or the app) and try again',
+  nocamera: 'No camera found',
+  busy: 'Camera is in use by another app',
+  unsupported: 'This browser cannot record video',
+  lowstorage: 'Not enough free storage to record',
+  failed: 'Could not start the camera',
+};
+
+const VIDEO = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false };
+const SLICE_MS = 1000;        // MediaRecorder timeslice
+const FLUSH_MS = 10_000;      // chunks are handed to the app (to persist) in ~10 s batches, so a page kill loses about that much
+
+export function createRecorder(env = {}) {
+  const nav = env.navigator ?? globalThis.navigator;
+  const MR = env.MediaRecorder ?? globalThis.MediaRecorder;
+  const now = env.now ?? (() => performance.now());
+  const doc = env.document ?? globalThis.document;
+  const every = env.setInterval ?? globalThis.setInterval;
+  const stopEvery = env.clearInterval ?? globalThis.clearInterval;
+  const later = env.setTimeout ?? globalThis.setTimeout;
+  const stopLater = env.clearTimeout ?? globalThis.clearTimeout;
+  const listeners = { change: [], interrupt: [], chunk: [] };
+  const win = env.window ?? globalThis.window;
+  let seq = 0, previewing = false, pending = [], lastFlush = 0;
+  function flush() {
+    if (!pending.length) return;
+    const blob = new Blob(pending, { type: mime });
+    pending = []; lastFlush = now();
+    emit('chunk', { id, seq: seq++, blob, size: bytes, durationMs: Math.max(0, now() - t0) });
+  }
+  let stream = null, mr = null, chunks = [], bytes = 0, t0 = 0, wake = null, mime = '', timer = null, id = null, finished = null, onDoneResolve = null;
+
+  const emit = (k, v) => listeners[k].forEach(f => f(v));
+  const supported = () => !!(nav?.mediaDevices?.getUserMedia && MR && pickMime(MR) !== null);
+
+  async function lock() {
+    try { wake = await nav.wakeLock?.request('screen'); } catch (_) { wake = null; }
+  }
+  const onVisible = () => {
+    if (!mr) return;
+    if (doc.visibilityState === 'visible') { if (!wake || wake.released) lock(); }
+    else interrupt('background');
+  };
+  const onHide = () => { if (mr) interrupt('background'); };
+  function interrupt(reason) { emit('interrupt', reason); }
+
+  function release() {
+    stopEvery(timer); timer = null;
+    doc?.removeEventListener?.('visibilitychange', onVisible);
+    win?.removeEventListener?.('pagehide', onHide);
+    stream?.getTracks().forEach(t => t.stop());
+    try { wake?.release?.(); } catch (_) { /* already released */ }
+    stream = null; wake = null; mr = null; previewing = false;
+  }
+
+  async function freeBytes() {
+    try { const e = await nav.storage?.estimate?.(); return e && e.quota ? e.quota - (e.usage ?? 0) : Infinity; } catch (_) { return Infinity; }
+  }
+
+  return {
+    supported,
+    get active() { return !!mr; },
+    get stream() { return stream; },
+    get mime() { return mime; },
+    get previewing() { return previewing; },
+    // Camera on, not recording: for framing. Needs a tap. start() reuses this stream.
+    async preview() {
+      if (stream) return stream;
+      const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
+      if (!supported()) throw fail('unsupported');
+      if ((await freeBytes()) < REFUSE_FREE) throw fail('lowstorage');
+      try { stream = await nav.mediaDevices.getUserMedia(VIDEO); } catch (e) { throw fail(errorCode(e)); }
+      previewing = true; return stream;
+    },
+    discardPreview() { if (previewing && !mr) { stream?.getTracks().forEach(t => t.stop()); stream = null; previewing = false; } },
+    get id() { return id; },
+    get bytes() { return bytes; },
+    elapsedMs: () => (mr ? Math.max(0, now() - t0) : 0),
+    on(k, f) { listeners[k].push(f); },
+
+    // Must be called from a tap. Throws an Error whose .code is a key of MESSAGES.
+    async start() {
+      if (mr) return id;
+      const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
+      if (!supported()) throw fail('unsupported');
+      if ((await freeBytes()) < REFUSE_FREE) throw fail('lowstorage');
+      if (!stream) {
+        try { stream = await nav.mediaDevices.getUserMedia(VIDEO); } catch (e) { throw fail(errorCode(e)); }
+      }
+      previewing = false;
+      mime = pickMime(MR);
+      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: 1_800_000 }) : new MR(stream); }
+      catch (_) { release(); throw fail('failed'); }
+      chunks = []; pending = []; bytes = 0; seq = 0; lastFlush = now(); id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      finished = new Promise(r => { onDoneResolve = r; });
+      mr.ondataavailable = ev => { if (ev.data && ev.data.size) { chunks.push(ev.data); pending.push(ev.data); bytes += ev.data.size; if (now() - lastFlush >= FLUSH_MS) flush(); } };
+      mr.onerror = () => interrupt('error');
+      mr.onstop = () => {
+        flush();
+        const durationMs = Math.max(0, now() - t0);
+        const type = mr?.mimeType || mime || 'video/mp4';
+        const blob = new Blob(chunks, { type });
+        const result = { id, mime: type, blob, durationMs, size: blob.size };
+        chunks = []; release(); emit('change', false); onDoneResolve(result);
+      };
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => interrupt('ended'));
+      t0 = now();
+      let wait;
+      try {
+        await Promise.race([
+          new Promise(res => { mr.onstart = res; mr.start(SLICE_MS); }),
+          new Promise((_, rej) => { wait = later(() => rej(new Error('start timeout')), START_TIMEOUT); }),
+        ]);
+      } catch (_) { stopLater(wait); const m = mr; release(); try { if (m.state !== 'inactive') { m.onstop = null; m.stop(); } } catch (__) { /* gone */ } throw fail('failed'); }
+      stopLater(wait);
+      t0 = now();
+      await lock();
+      doc?.addEventListener?.('visibilitychange', onVisible);
+      win?.addEventListener?.('pagehide', onHide);
+      timer = every(async () => { if ((await freeBytes()) - bytes < LOW_FREE) interrupt('lowstorage'); }, 10_000);
+      emit('change', true);
+      return id;
+    },
+
+    // Resolves with {id, mime, blob, durationMs, size}, or null if nothing was recording.
+    stop() {
+      if (!mr) return Promise.resolve(null);
+      if (mr.state !== 'inactive') mr.stop(); else mr.onstop();
+      return finished;
+    },
+    // Video so far, for review while recording continues. requestData() flushes the pending chunk without
+    // stopping the capture; chunks stay in memory and stop() still returns all of them.
+    async snapshot() {
+      const m = mr; if (!m) return null;
+      if (m.state === 'recording') {
+        await new Promise(res => {
+          const prev = m.ondataavailable, to = later(res, 1500);
+          m.ondataavailable = ev => { m.ondataavailable = prev; stopLater(to); prev(ev); res(); };
+          try { m.requestData(); } catch (_) { m.ondataavailable = prev; stopLater(to); res(); }
+        });
+      }
+      const type = m.mimeType || mime || 'video/mp4';
+      return { id, mime: type, blob: new Blob(chunks, { type }), durationMs: Math.max(0, now() - t0), size: bytes };
+    },
+    // Stop and throw the video away.
+    async cancel() { await this.stop(); },
+  };
+}

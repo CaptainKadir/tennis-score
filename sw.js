@@ -1,10 +1,11 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v28';
+const CACHE = 'tennis-v41';
 const PREFIX = CACHE.replace(/\d+$/, ''); // only ever delete this app's own old caches
 const ASSETS = [
   'audio.js',
   'backup.js',
   'calls.js',
+  'clip-viewer.js',
   'clock.js',
   'display.js',
   'editor.js',
@@ -15,15 +16,21 @@ const ASSETS = [
   'icon-192.png',
   'icon-512.png',
   'index.html',
+  'live.js',
   'main.js',
   'manifest.webmanifest',
   'names.js',
   'prefs.js',
+  'recorder.js',
+  'recording-timeline.js',
   'rematch.js',
   'stats.js',
   'storage.js',
   'style.css',
+  'tags.js',
   'version.js',
+  'video-policy.js',
+  'video-store.js',
   'voices.js',
   'clips/af_nicole/advantage.m4a',
   'clips/af_nicole/artengo.m4a',

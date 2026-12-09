@@ -13,12 +13,26 @@ import { computeStats, detailModel } from './stats.js';
 import { bumpBackup, resetBackup, shouldRemind, loadBackup } from './backup.js';
 import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
 import { VERSION } from './version.js';
+import { createRecorder, MESSAGES } from './recorder.js';
+import { liveDetail } from './live.js';
+import { createVideoStore } from './video-store.js';
+import { addPoint, trimToHistory, clipTime, formatBytes, scoreLabel } from './recording-timeline.js';
+import { pointTags } from './tags.js';
+import { storageStatus, oldestPlan } from './video-policy.js';
+import { createClipViewer } from './clip-viewer.js';
+import { isDone } from './video-store.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
 const $ = id => document.getElementById(id);
 let match = null;
 let prefs = loadPrefs(localStorage);
 let lastPts = ['', ''];
+const recorder = createRecorder();
+const videos = createVideoStore();
+let matchHasVideo = false;     // this match has (or had) a recording: shows Review clips
+let timeline = [];            // clips for the recording(s) of the running match
+let saving = Promise.resolve(); // video saves and patches run one at a time
+const quiet = p => p.catch(() => {});
 
 // ---------- helpers ----------
 function toast(msg) {
@@ -62,6 +76,7 @@ function render() {
   $('endActions').hidden = match.winner === null;
   $('editScore').hidden = match.winner !== null;
   tickClock();
+  updateRecUI();
 }
 
 function tickClock() {
@@ -85,7 +100,12 @@ setInterval(tickClock, 1000);
 function point(side) {
   if (!match || match.winner !== null || ed.open) return; // a point mid-edit would be overwritten by Save
   if (match.pausedAt != null) match = resumeClock(match, Date.now()); // scoring a point restarts the clock
+  const before = match;
   match = scorePoint(match, side);
+  if (recorder.active) {
+    timeline = addPoint(timeline, { rec: recorder.id, h: match.history.length, endMs: recorder.elapsedMs(), winner: side, label: scoreLabel(displayModel(match), side), pid: `${recorder.id}-${match.history.length}-${Date.now().toString(36)}`, ...pointTags(before, side) });
+    persistEntries();
+  }
   if (match.winner !== null) {
     const finishedAt = Date.now();
     match = { ...match, finishedAt };
@@ -93,6 +113,7 @@ function point(side) {
     addEntry(localStorage, entry);
     bumpBackup(localStorage, 1);
     match.historyId = entry.id;
+    finishVideo(entry.id);
   }
   saveMatch(localStorage, match);
   speak(callFor(match));
@@ -104,6 +125,7 @@ function undo() {
   if (match.historyId) { deleteEntry(localStorage, match.historyId); bumpBackup(localStorage, -1); }
   const finishedAt = match.finishedAt;
   match = reopenClock(undoPoint(match), finishedAt, Date.now());
+  trimVideo(match);
   saveMatch(localStorage, match);
   speak(undoCallFor(match));
   render();
@@ -119,6 +141,8 @@ function headsetPress() {
 
 function begin(m, fresh) {
   match = fresh ? { ...m, startedAt: Date.now() } : m;
+  timeline = []; matchHasVideo = false; recNotice = ''; if (fresh) flag.clear();
+  quiet(videos.listMeta().then(all => { matchHasVideo = all.some(x => x.matchKey === match.startedAt); updateRecUI(); }));
   startAudio({ p1: () => point(0), p2: () => point(1), undo: headsetPress }); // must run inside the tap
   $('setup').hidden = true; $('match').hidden = false;
   lastPts = ['', ''];
@@ -164,20 +188,150 @@ const saved = loadMatch(localStorage);
 const kind = resumeKind(saved, Date.now());
 $('resume').hidden = kind !== 'resume';
 $('reopen').hidden = kind !== 'reopen';
-$('resume').onclick = () => begin(saved, false);
+$('resume').onclick = () => { begin(saved, false); offerRecordingResume(); };
 $('reopen').onclick = () => begin(saved, false);
 
 $('p1').onclick = () => point(0);
 $('p2').onclick = () => point(1);
 $('undo').onclick = undo;
-function endMatch() {
-  if (match && match.winner === null && !confirm('End this match without finishing?')) return;
+async function endMatch() {
+  const early = match && match.winner === null;
+  if (early && !confirm('End this match without finishing? Any video of it is deleted.')) return;
+  if (early) {
+    flag.clear();
+    await quiet(recorder.cancel());
+    await quiet(saving); await quiet(videos.removeByMatch(match.startedAt));
+  }
   clearMatch(localStorage); location.reload();
 }
 $('rematch').onclick = () => begin(newMatch(rematchSettings(match)), true);
 $('newMatch').onclick = endMatch;
 $('again').onclick = endMatch;
 $('share').onclick = () => { const e = loadHistory(localStorage).find(x => x.id === match.historyId); if (e) share(summaryText(e)); };
+// ---------- video recording ----------
+const REC_FLAG = 'tennis-recording-v1'; // match key while a recording is open; survives a killed page
+let recNotice = '';                      // visible state after an unexpected stop
+const flag = { set: k => { try { localStorage.setItem(REC_FLAG, String(k)); } catch (_) { /* private mode */ } }, get: () => { try { return localStorage.getItem(REC_FLAG); } catch (_) { return null; } }, clear: () => { try { localStorage.removeItem(REC_FLAG); } catch (_) { /* ignore */ } } };
+const queue = (fn, onErr) => { saving = saving.then(fn).catch(e => { onErr?.(e); }); return saving; };
+async function storageNow() {
+  try { return storageStatus(await navigator.storage?.estimate?.()); } catch (_) { return storageStatus(null); }
+}
+const freeText = st => st.free == null ? '' : `${formatBytes(st.free)} free${st.level === 'ok' ? '' : st.level === 'critical' ? '. Too little to record: free up space in Settings' : '. Low: free up space in Settings'}`;
+
+function updateRecUI() {
+  const row = $('recRow');
+  row.hidden = !recorder.supported() || !match || (match.winner !== null && !recorder.active);
+  row.classList.toggle('on', recorder.active);
+  const t = clipTime(recorder.elapsedMs());
+  $('recLabel').textContent = recorder.active ? `Recording ${t} · Stop` : recNotice ? 'Record again' : 'Record video';
+  $('recBtn').setAttribute('aria-label', recorder.active ? 'Stop recording video' : 'Record video of this match');
+  $('recPreview').hidden = !recorder.active;
+  $('recNote').hidden = !recNotice || recorder.active; $('recNote').textContent = recNotice;
+  $('reviewBtn').hidden = row.hidden || !(recorder.active || matchHasVideo);
+  $('recBadge').hidden = !recorder.active; $('recBadge').textContent = t;
+}
+$('reviewBtn').onclick = () => { if (match) openDetail(null, true); };
+setInterval(() => { if (recorder.active) updateRecUI(); }, 1000);
+recorder.on('change', on => {
+  const p = $('recPreview');
+  if (on) { p.srcObject = recorder.stream; p.play().catch(() => {}); } else p.srcObject = null;
+  updateRecUI();
+});
+// Every ~10 s the recorder hands over a chunk: persist it so a killed page keeps almost everything.
+recorder.on('chunk', ch => queue(() => videos.appendChunk(ch.id, ch.seq, ch.blob, { size: ch.size, durationMs: ch.durationMs }),
+  () => { if (recorder.active) interrupted('lowstorage'); }));
+const persistEntries = () => { const rec = recorder.id, es = timeline.filter(e => e.rec === rec); queue(() => videos.patch(rec, { entries: es })); };
+
+// Stop the camera and keep the video if any point was scored on it. Never throws: scoring must carry on.
+function stopAndSave(historyId = null, notice = '', keepFlag = false) {
+  const matchKey = match.startedAt;
+  const stopped = recorder.stop(); // stop now, not after earlier saves: iOS may suspend the page right after it goes to the background
+  recNotice = notice; if (!keepFlag) flag.clear();
+  updateRecUI();
+  // Queue after the recorder has finished: its last chunk is queued by dataavailable first, so it lands before finalize.
+  return stopped.then(out => queue(async () => {
+    if (!out) return;
+    const entries = timeline.filter(e => e.rec === out.id);
+    timeline = timeline.filter(e => e.rec !== out.id);
+    if (!entries.length) { await videos.remove(out.id); toast('No points were scored, video discarded'); return; }
+    try {
+      await videos.finalize(out.id, out.blob, { historyId: historyId && match.historyId === historyId ? historyId : null, mime: out.mime, durationMs: out.durationMs, size: out.size, entries, matchKey });
+      toast(`Video saved (${formatBytes(out.size)})`);
+    } catch (_) { toast('Storage is full: video not saved yet. It is kept and recovered when space frees up'); }
+  }), () => {});
+}
+// Match finished: stop recording, then tie every video of this match to its history entry.
+function finishVideo(historyId) {
+  const matchKey = match.startedAt;
+  stopAndSave(historyId);
+  queue(() => videos.patchWhere(m => m.matchKey === matchKey, () => ({ historyId })));
+}
+// Undo moved the history back: drop clips for points that no longer exist (in memory and in every saved part).
+function trimVideo(m) {
+  const len = m.history.length, matchKey = m.startedAt;
+  timeline = trimToHistory(timeline, len);
+  queue(() => videos.patchWhere(x => x.matchKey === matchKey, x => ({ entries: trimToHistory(x.entries, len), historyId: null })));
+}
+function interrupted(reason) {
+  if (!recorder.active) return;
+  const why = {
+    background: 'Recording stopped when the app left the screen. Footage so far is saved.',
+    lowstorage: 'Recording stopped: storage is full. Footage so far is kept. Free up space in Settings.',
+    ended: 'Recording stopped: the camera was taken away. Footage so far is saved.',
+    error: 'Recording stopped after an error. Footage so far is saved.',
+  }[reason] ?? 'Recording stopped.';
+  toast(why.split('.')[0]);
+  stopAndSave(null, why, reason !== 'lowstorage');
+}
+recorder.on('interrupt', interrupted);
+
+async function beginRecording() {
+  try { await recorder.start(); }
+  catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
+  matchHasVideo = true; recNotice = '';
+  const id = recorder.id, matchKey = match.startedAt;
+  flag.set(matchKey);
+  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, status: 'recording', createdAt: Date.now() }));
+  navigator.storage?.persist?.().catch?.(() => {});
+  updateRecUI();
+  const st = await storageNow(); if (st.level === 'low') toast(`Low storage: ${freeText(st)}`);
+}
+// First recording of a match goes through a framing screen; later parts start straight away.
+const fr = $('frame');
+let framingGo = false;
+async function openFraming() {
+  try { await recorder.preview(); }
+  catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
+  const v = $('framePreview'); v.srcObject = recorder.stream; v.play().catch(() => {});
+  $('frameFree').textContent = freeText(await storageNow());
+  $('frameStart').disabled = false; framingGo = false;
+  fr.showModal();
+}
+$('frameStart').onclick = () => { framingGo = true; fr.close(); beginRecording(); };
+$('frameCancel').onclick = () => fr.close();
+fr.addEventListener('close', () => { $('framePreview').srcObject = null; if (!framingGo) recorder.discardPreview(); });
+$('recBtn').onclick = () => {
+  if (!match || match.winner !== null) return;
+  if (recorder.active) { stopAndSave(); return; }
+  if (!matchHasVideo) openFraming(); else beginRecording();
+};
+// After a reload mid-recording: offer to carry on as the next part (earlier footage stays as the previous part).
+function offerRecordingResume() {
+  const f = flag.get();
+  if (f === null) return;
+  if (f === String(match.startedAt) && match.winner === null && recorder.supported()
+      && confirm('Video was recording when the app closed. Continue recording as a new part? Earlier footage is kept.')) beginRecording();
+  else flag.clear();
+}
+// Anything the last session left half-written (page killed mid-recording) is rebuilt from its saved chunks.
+queue(async () => {
+  const open = (await videos.listMeta()).filter(m => !isDone(m));
+  let n = 0;
+  for (const m of open) { try { if (await videos.recover(m)) n++; } catch (_) { /* leave chunks for next time */ } }
+  if (n) toast('Recovered video from your last session');
+  await videos.cleanChunks();
+});
+
 // ---------- edit score ----------
 const ed = $('editor');
 for (const id of ['eP0', 'eP1']) for (const l of POINT_LABELS) $(id).add(new Option(l, l));
@@ -252,8 +406,10 @@ function renderBackupBanner() {
   if (show) $('backupText').textContent = `${loadBackup(localStorage).since} matches since your last backup.`;
 }
 
-function openDetail(e) {
-  const d = detailModel(e);
+let liveView = false;
+function openDetail(e, live = false) {
+  liveView = live;
+  const d = live ? liveDetail(match, Date.now()) : detailModel(e);
   $('dTitle').textContent = d.title;
   const t = $('dTable'); t.replaceChildren();
   const head = t.insertRow(); head.append(document.createElement('th'));
@@ -262,22 +418,87 @@ function openDetail(e) {
     const tr = t.insertRow(); if (i === d.winner) tr.className = 'won';
     for (const c of r) { const td = tr.insertCell(); td.textContent = c; }
   });
-  $('dFacts').textContent = `${new Date(e.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${d.duration} · ${d.format}`;
+  $('dActions').hidden = live;
+  $('dFacts').textContent = `${new Date(live ? d.date : e.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${d.duration} · ${d.format}`;
   $('dShare').onclick = () => share(summaryText(e));
-  $('dDelete').onclick = () => { if (!confirm('Delete this match? This cannot be undone.')) return; deleteEntry(localStorage, e.id); $('detail').close(); renderHistory(); };
+  $('dDelete').onclick = () => { if (!confirm('Delete this match and its video? This cannot be undone.')) return; deleteEntry(localStorage, e.id); quiet(videos.removeByHistory(e.id)); $('detail').close(); renderHistory(); };
+  const names = live ? displayModel(match).names : e.names;
+  viewer.show(live
+    ? { live: true, names, title: d.title, load: liveMetas }
+    : { live: false, names, title: d.title, historyId: e.id, load: async () => (await videos.listMeta()).filter(x => x.historyId === e.id && isDone(x)), onDeleted: () => { refreshVideoSize(); renderHistory(); } });
   $('detail').showModal();
 }
 $('dClose').onclick = () => $('detail').close();
 
+// ---------- clips (viewer lives in clip-viewer.js) ----------
+const viewer = createClipViewer({ videos, toast, formatBytes });
+$('detail').addEventListener('close', () => viewer.release());
+// Clips of the running match: saved parts plus a snapshot of the one still recording.
+// The snapshot flushes the pending chunk with requestData() and does not stop or alter the capture.
+async function liveMetas() {
+  await quiet(saving);
+  let out = [], mine = null;
+  try { const all = (await videos.listMeta()).filter(x => x.matchKey === match.startedAt); out = all.filter(isDone); mine = all.find(x => !isDone(x) && x.id === recorder.id); } catch (_) { /* no IndexedDB */ }
+  const s = await recorder.snapshot();
+  if (s) out.push({ stars: [], trims: {}, ...mine, id: s.id, entries: timeline.filter(x => x.rec === s.id), durationMs: s.durationMs, size: s.size, createdAt: mine?.createdAt ?? Date.now(), status: 'live', blob: s.blob });
+  return out;
+}
+async function refreshVideoSize() {
+  try {
+    const all = await videos.listMeta();
+    $('videoSize').textContent = all.length ? `${formatBytes(all.reduce((s, x) => s + (x.size || 0), 0))} · ${all.length} recording${all.length === 1 ? '' : 's'}` : 'None';
+    $('deleteVideos').hidden = !all.length; $('deleteOldest').hidden = !all.length;
+  } catch (_) { $('videoSize').textContent = 'Unavailable'; }
+  const st = await storageNow();
+  $('videoFree').textContent = st.free == null ? 'Unknown' : `${formatBytes(st.free)} of ${formatBytes(st.quota)}`;
+  $('videoFree').classList.toggle('err', st.level === 'low' || st.level === 'critical');
+}
+$('deleteOldest').onclick = async () => {
+  const all = await videos.listMeta();
+  const total = all.reduce((s, x) => s + (x.size || 0), 0);
+  const plan = oldestPlan(all, Math.max(1, Math.min(500e6, total / 2)), match && match.winner === null ? match.startedAt : null);
+  if (!plan.ids.length) { toast('Nothing old enough to delete'); return; }
+  if (!confirm(`Delete the ${plan.ids.length} oldest recording${plan.ids.length === 1 ? '' : 's'} (${formatBytes(plan.bytes)})? Scores stay.`)) return;
+  await quiet(saving); await quiet(videos.removeMany(plan.ids)); refreshVideoSize(); toast('Oldest videos deleted');
+};
+$('deleteVideos').onclick = async () => {
+  if (!confirm('Delete all saved videos? Match scores stay.')) return;
+  await quiet(saving); await quiet(videos.removeAll()); refreshVideoSize(); toast('Videos deleted');
+};
+// Matches fall off the end of history (50 max): their videos go with them.
+async function sweepVideos(all) {
+  try {
+    const ids = new Set(all.map(e => e.id));
+    const gone = (await videos.listMeta()).filter(m => m.historyId && !ids.has(m.historyId));
+    for (const m of gone) await videos.remove(m.id);
+  } catch (_) { /* no IndexedDB: nothing to sweep */ }
+}
+
+function liveCard() {
+  const d = displayModel(match);
+  const card = document.createElement('div'); card.className = 'card hist live';
+  card.onclick = () => openDetail(null, true);
+  const line = document.createElement('div'); line.className = 'line1';
+  const t = document.createElement('span'); t.className = 'win'; t.textContent = 'Live match';
+  const tag = document.createElement('span'); tag.className = 'meta'; tag.textContent = recorder.active ? '● Recording' : 'In progress';
+  line.append(t, tag);
+  const score = document.createElement('div'); score.className = 'score';
+  score.textContent = `${d.names[0]} vs ${d.names[1]}: ` + [...d.sets, d.games].map(s => `${s[0]}-${s[1]}`).join('  ');
+  const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = 'Tap to review clips so far';
+  card.append(line, score, meta);
+  return card;
+}
 function renderHistory() {
   const list = $('historyList'); list.replaceChildren();
   const all = loadHistory(localStorage);
   renderStats(all);
   renderBackupBanner();
+  sweepVideos(all).then(() => markVideos());
   const items = filterKey ? all.filter(e => pairKey(e) === filterKey) : all;
+  if (match && match.winner === null && match.startedAt != null && !filterKey) list.append(liveCard());
   $('filterChip').hidden = !filterKey;
   if (filterKey) $('filterText').textContent = filterKey.replace('|', ' vs ');
-  if (!items.length) { const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'No finished matches yet.'; list.append(p); return; }
+  if (!items.length && !list.children.length) { const p = document.createElement('div'); p.className = 'empty'; p.textContent = 'No finished matches yet.'; list.append(p); return; }
   for (const e of items) {
     const card = document.createElement('div'); card.className = 'card hist';
     card.onclick = () => openDetail(e);
@@ -293,11 +514,19 @@ function renderHistory() {
     const actions = document.createElement('div'); actions.className = 'actions';
     const sh = document.createElement('button'); sh.textContent = 'Share'; sh.onclick = ev => { ev.stopPropagation(); share(summaryText(e)); };
     const del = document.createElement('button'); del.textContent = 'Delete'; del.className = 'del';
-    del.onclick = ev => { ev.stopPropagation(); if (!confirm('Delete this match? This cannot be undone.')) return; deleteEntry(localStorage, e.id); renderHistory(); };
+    del.onclick = ev => { ev.stopPropagation(); if (!confirm('Delete this match and its video? This cannot be undone.')) return; deleteEntry(localStorage, e.id); quiet(videos.removeByHistory(e.id)); renderHistory(); };
     actions.append(sh, del);
     card.append(line, score, meta, actions);
     list.append(card);
   }
+}
+async function markVideos() {
+  try {
+    const have = new Set((await videos.listMeta()).map(m => m.historyId));
+    const cards = [...$('historyList').querySelectorAll('.card.hist:not(.live)')];
+    const items = (filterKey ? loadHistory(localStorage).filter(e => pairKey(e) === filterKey) : loadHistory(localStorage));
+    cards.forEach((c, i) => { if (items[i] && have.has(items[i].id) && !c.querySelector('.hasvid')) { const s = document.createElement('span'); s.className = 'hasvid'; s.textContent = ' · Video'; c.querySelector('div.meta').append(s); } });
+  } catch (_) { /* no IndexedDB */ }
 }
 $('filterClear').onclick = () => { filterKey = null; renderHistory(); };
 $('backupLater').onclick = () => { resetBackup(localStorage); renderBackupBanner(); };
@@ -340,7 +569,7 @@ $('importFile').onchange = async () => {
   const r = f.size > 1e6 ? null : importHistory(localStorage, await f.text());
   toast(r ? `Imported ${r.added} match${r.added === 1 ? '' : 'es'}${r.skipped ? `, skipped ${r.skipped}` : ''}` : 'Not a Tennis Score backup');
 };
-$('clearHistory').onclick = () => { if (confirm('Delete all saved matches?')) { localStorage.removeItem('tennis-history-v1'); toast('History cleared'); } };
+$('clearHistory').onclick = async () => { if (confirm('Delete all saved matches and videos?')) { localStorage.removeItem('tennis-history-v1'); await quiet(saving); await quiet(videos.removeAll()); refreshVideoSize(); toast('History cleared'); } };
 
 for (const tab of document.querySelectorAll('.tab')) {
   tab.onclick = () => {
@@ -351,6 +580,7 @@ for (const tab of document.querySelectorAll('.tab')) {
     document.body.dataset.tab = tab.dataset.tab;
     for (const v of ['play', 'history', 'settings']) $('view-' + v).hidden = v !== tab.dataset.tab;
     if (tab.dataset.tab === 'history') renderHistory();
+    if (tab.dataset.tab === 'settings') refreshVideoSize();
   };
 }
 
