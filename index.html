@@ -74,6 +74,7 @@
   <div id="statsBox" class="stack" hidden>
     <div class="card"><h2>Record</h2><div id="recordList"></div></div>
     <div class="card"><h2>Head to head</h2><div id="pairList"></div></div>
+    <div id="healthTotals" class="card" hidden><h2>Health</h2><div id="healthTotalsText" class="htext"></div></div>
   </div>
   <div id="filterChip" class="chip" hidden><span id="filterText"></span><button id="filterClear" aria-label="Clear filter">✕</button></div>
   <div id="historyList" class="stack"></div>
@@ -112,6 +113,9 @@
     <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
     <div class="field"><label for="deleteVideos">Everything</label><button id="deleteVideos" class="linkbtn del">Delete all videos</button></div>
     <p class="hint">Record from the match screen. Video only, no sound. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
+  <div class="card"><h2>Health shortcut</h2>
+    <div class="field"><label for="shortcutName">Shortcut name</label><input id="shortcutName" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Loxford Health"></div>
+    <p class="hint">Optional. Shows a Run shortcut button on a match. It only opens your shortcut by name and sends no match or health data. Steps to build it are in docs/health-shortcut.md.</p></div>
   <div class="card"><h2>Backup</h2>
     <div class="field"><span class="lbl">Match history</span><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>
@@ -164,6 +168,27 @@
       <div class="duo"><button id="cShare" class="btn ghost" hidden>Save clip</button><button id="cExport" class="btn ghost">Export video</button></div>
       <div id="clipList" class="stack clips"></div>
       <div class="field"><span id="clipSize" class="hint"></span><button id="dDelVideo" class="linkbtn del">Delete video</button></div>
+    </div>
+    <div id="dHealth" class="card stack" hidden>
+      <h2>Health</h2>
+      <div id="hData" class="stack" hidden>
+        <div id="hText" class="htext"></div><div id="hSrc" class="hint"></div>
+        <button id="hRemove" class="btn ghost del">Remove</button>
+      </div>
+      <div id="hEmpty" class="stack">
+        <button id="hPaste" class="btn ghost">Paste from Health shortcut</button>
+        <details id="hManual" class="hmanual"><summary>Enter by hand</summary>
+          <form id="hForm" class="hform">
+            <label>Calories (kcal)<input id="hfKcal" inputmode="numeric" autocomplete="off" maxlength="5"></label>
+            <label>Minutes<input id="hfMin" inputmode="numeric" autocomplete="off" maxlength="3"></label>
+            <label>Average HR<input id="hfAvg" inputmode="numeric" autocomplete="off" maxlength="3"></label>
+            <label>Max HR<input id="hfMax" inputmode="numeric" autocomplete="off" maxlength="3"></label>
+            <button class="btn primary hsave" type="submit">Save</button>
+          </form>
+        </details>
+        <div class="duo"><button id="hCopyRange" class="btn ghost" type="button">Copy match times</button><a id="hRun" class="btn ghost" rel="noopener" hidden>Run shortcut</a></div>
+        <p class="hint">Run your Health shortcut after the match: copy the match times first, run it, then paste. Data stays on this phone.</p>
+      </div>
     </div>
     <div id="dActions" class="duo"><button id="dShare" class="btn ghost">Share</button><button id="dDelete" class="btn ghost del">Delete</button></div>
     <button id="dClose" class="btn primary">Close</button>

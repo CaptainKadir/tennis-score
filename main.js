@@ -18,6 +18,8 @@ import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor
 import { VERSION } from './version.js';
 import { createRecorder, MESSAGES } from './recorder.js';
 import { liveDetail } from './live.js';
+import { createHealthCard } from './health-ui.js';
+import { healthTotals, formatTotals, formatHealthRow, normalizeShortcutName } from './health.js';
 import { createVideoStore } from './video-store.js';
 import { addPoint, trimToHistory, clipTime, formatBytes, scoreLabel } from './recording-timeline.js';
 import { pointTags } from './tags.js';
@@ -487,6 +489,7 @@ function row(cls, left, right, tag = 'div') {
 function renderStats(all) {
   const st = computeStats(all);
   $('statsBox').hidden = all.length === 0;
+  const ht = healthTotals(all); $('healthTotals').hidden = !ht.count; if (ht.count) $('healthTotalsText').textContent = formatTotals(ht);
   $('recordList').replaceChildren(...st.players.map(p => row('rec', p.name, `${p.wins}–${p.losses}`)));
   $('pairList').replaceChildren(...st.pairs.map(p => {
     const r = row('rec', `${p.a} vs ${p.b}`, `${p.aWins}–${p.bWins}`, 'button');
@@ -521,6 +524,7 @@ function openDetail(e, live = false) {
   viewer.show(live
     ? { live: true, names, title: d.title, load: liveMetas }
     : { live: false, names, title: d.title, historyId: e.id, load: async () => (await videos.listMeta()).filter(x => x.historyId === e.id && isDone(x)), onDeleted: () => { refreshVideoSize(); renderHistory(); } });
+  if (live) healthCard.hide(); else healthCard.show(e.id);
   $('detail').showModal();
 }
 $('dClose').onclick = () => $('detail').close();
@@ -528,6 +532,7 @@ $('dClose').onclick = () => $('detail').close();
 // ---------- clips (viewer lives in clip-viewer.js) ----------
 const viewer = createClipViewer({ videos, toast, formatBytes, settings: { ai: () => ({ ...prefs.ai, key: loadAiKey(localStorage) }), lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
 $('detail').addEventListener('close', () => viewer.release());
+const healthCard = createHealthCard({ $, storage: localStorage, toast, copyText: async t => { try { await navigator.clipboard.writeText(t); toast('Copied match times'); } catch (_) { toast(t); } }, shortcutName: () => prefs.shortcutName, onChange: () => renderHistory(), readClipboard: () => navigator.clipboard.readText() });
 // Clips of the running match: saved parts plus a snapshot of the one still recording.
 // The snapshot flushes the pending chunk with requestData() and does not stop or alter the capture.
 async function liveMetas() {
@@ -606,12 +611,13 @@ function renderHistory() {
     score.textContent = `${e.names[0]} vs ${e.names[1]}: ` + e.sets.map(s => `${s[0]}-${s[1]}`).join('  ');
     const meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = `${formatDuration(e.durationSec)} · ${e.format}`;
+    const hl = formatHealthRow(e.health);
     const actions = document.createElement('div'); actions.className = 'actions';
     const sh = document.createElement('button'); sh.textContent = 'Share'; sh.onclick = ev => { ev.stopPropagation(); share(summaryText(e)); };
     const del = document.createElement('button'); del.textContent = 'Delete'; del.className = 'del';
     del.onclick = ev => { ev.stopPropagation(); if (!confirm('Delete this match and its video? This cannot be undone.')) return; deleteEntry(localStorage, e.id); quiet(videos.removeByHistory(e.id)); renderHistory(); };
     actions.append(sh, del);
-    card.append(line, score, meta, actions);
+    if (hl) { const hd = document.createElement('div'); hd.className = 'hlines'; hd.textContent = hl; card.append(line, score, meta, hd, actions); } else card.append(line, score, meta, actions);
     list.append(card);
   }
 }
@@ -657,6 +663,8 @@ $('aiModel').onchange = () => { prefs = { ...prefs, ai: { ...prefs.ai, model: $(
 $('aiKey').onchange = () => { saveAiKey(localStorage, $('aiKey').value); paintAi(); toast(loadAiKey(localStorage) ? 'Key saved on this phone' : 'No key saved'); };
 $('aiRemove').onclick = () => { clearAiKey(localStorage); paintAi(); toast('Key removed'); };
 paintAi();
+$('shortcutName').value = prefs.shortcutName;
+$('shortcutName').onchange = () => { prefs = { ...prefs, shortcutName: normalizeShortcutName($('shortcutName').value) }; $('shortcutName').value = prefs.shortcutName; savePrefs(localStorage, prefs); };
 $('headsetUndo').value = String(prefs.headsetUndo);
 $('headsetUndo').onchange = () => { prefs = { ...prefs, headsetUndo: $('headsetUndo').value === 'true' }; savePrefs(localStorage, prefs); };
 paintVideoSettings();

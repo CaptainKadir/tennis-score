@@ -190,3 +190,14 @@ dialog.review[open] { display: flex; }
 .aiout .warn { color: var(--p2-text); font-weight: 600; }
 .aiout .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
 #aiKey { flex: 1; min-width: 0; max-width: 60%; min-height: 44px; font-size: 16px; text-align: right; }
+
+/* health card */
+.htext { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#dHealth .btn { min-height: 44px; padding: 10px 8px; font-size: 16px; display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+#dHealth .btn[hidden] { display: none; }
+.hmanual summary { min-height: 44px; display: flex; align-items: center; color: var(--accent-text); font-size: 17px; cursor: pointer; }
+.hform { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-bottom: 4px; }
+.hform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.hform input { min-height: 44px; }
+.hform .hsave { grid-column: 1 / -1; }
+.hist .hlines { color: var(--muted); font-size: 13px; }
