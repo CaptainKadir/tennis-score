@@ -9,6 +9,9 @@ import { normalizeCalib, makeCalib } from './calibration.js';
 import { createOverlay } from './court-ui.js';
 import { openCalibration } from './calibrate-ui.js';
 import { openReview } from './review.js';
+import { scanClip } from './ball-scan.js';
+import { traceFromScan, packTrack } from './ball-trail.js';
+import { createTrailLayer } from './ball-trail-ui.js';
 import { isDone } from './video-store.js';
 import { analyseClip, AiError, aiErrorMessage, compareWinner, trimFromSuggestion, fitsInline, MAX_INLINE_BYTES } from './ai-assist.js';
 
@@ -19,6 +22,8 @@ const FILTERS = [['all', 'All'], ['starred', '★ Starred'], ['bp', 'Break point
 export function createClipViewer({ videos, toast, formatBytes, settings = {} }) {
   const player = $('clipPlayer');
   const ovl = createOverlay(player);
+  const trailLayer = createTrailLayer(player);
+  let trail = { on: false, ctl: null }; // experimental ball trail: off per clip until asked, one scan at a time
   ovl.setVisible(false); // watching clips: no court lines by default; the 'Court lines' button turns them on, Review line shows them
   let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0 };
   let exportFiles = null;
@@ -34,9 +39,9 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
     exportFiles = null; clipFile = null; needTap = false; player.classList.remove('portrait');
-    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine', 'clipAi']) $(id).hidden = true;
+    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine', 'clipAi', 'clipTrail']) $(id).hidden = true;
     aiUndo = null;
-    ovl.setCourt(null);
+    ovl.setCourt(null); trailReset();
   }
 
   async function blobFor(meta) { return meta.blob ?? await videos.getBlob(meta.id); }
@@ -54,9 +59,12 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
         player.classList.toggle('portrait', player.videoHeight > player.videoWidth);
         ovl.layout();
       }
+      const prevKey = st.cur ? `${st.cur.meta.id}|${st.cur.clip.pid}` : '';
       st.cur = item; paintCourt();
       const dur = Math.min(meta.durationMs, (player.duration || Infinity) * 1000);
       const w = playWindow(clip, dur, meta.trims?.[clip.pid]);
+      if (prevKey !== `${meta.id}|${clip.pid}` || !trailFor(meta, clip.pid, w)) trailReset();
+      else if (trail.on) paintTrail();
       player.playbackRate = SPEEDS[st.speed];
       player.ontimeupdate = () => { if (player.currentTime >= w.endMs / 1000 - 0.05) { player.pause(); player.ontimeupdate = null; } };
       player.currentTime = w.startMs / 1000;
@@ -69,7 +77,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
   function paintNow(w) {
     const { meta, clip } = st.cur;
     $('clipNow').hidden = $('clipTools').hidden = false;
-    $('clipTrim').hidden = false; $('cShare').hidden = false; $('clipLine').hidden = false;
+    $('clipTrim').hidden = false; $('cShare').hidden = false; $('clipLine').hidden = false; $('clipTrail').hidden = false;
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
     $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
@@ -263,6 +271,56 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     });
   }
 
+  // ---- ball trail (experimental; on demand, per clip; draws nothing when the track is not trustworthy) ----
+  const TRACE_MAX_SEC = 10;
+  const calibSig = meta => { const c = calibOf(meta); return c ? `${c.kind}:${c.corners.map(p => p.map(v => Math.round(v * 1000)).join(',')).join(';')}` : ''; };
+  // Cached trace for this clip, only valid for the same play window and calibration.
+  const trailFor = (meta, pid, w) => { const c = meta.trail?.[pid]; return c && c.v === 1 && c.s === w.startMs && c.e === w.endMs && c.sig === calibSig(meta) ? c : null; };
+  // Same window play() uses: the end is clamped to what the player really has (a live snapshot or the last clip can be shorter than meta.durationMs).
+  const curWin = () => playWindow(st.cur.clip, Math.min(st.cur.meta.durationMs, (player.duration || Infinity) * 1000), st.cur.meta.trims?.[st.cur.clip.pid]);
+  function trailReset() { trail.ctl?.abort(); trail = { on: false, ctl: null }; trailLayer.clear(); paintTrailUi(); }
+  function paintTrailUi(note = '') {
+    const b = $('cTrail'), n = $('trailNote'), busy = !!trail.ctl;
+    b.setAttribute('aria-pressed', String(trail.on && !busy));
+    b.textContent = busy ? 'Cancel' : 'Ball trail (experimental)';
+    n.hidden = !note; n.textContent = note;
+  }
+  function paintTrail() {
+    if (!st.cur) return;
+    const c = trailFor(st.cur.meta, st.cur.clip.pid, curWin());
+    if (c?.ok) { trailLayer.set(c.pts, true); paintTrailUi(); }
+    else { trailLayer.clear(); paintTrailUi(c ? 'Could not follow the ball in this clip' : ''); }
+  }
+  async function toggleTrail() {
+    if (!st.cur || !st.blob) { toast('Play a clip first'); return; }
+    if (trail.ctl) { trail.ctl.abort(); return; }            // Cancel
+    if (trail.on) { trail.on = false; trailLayer.clear(); paintTrailUi(); return; }
+    const { meta, clip } = st.cur, w = curWin();
+    trail.on = true;
+    if (!trailFor(meta, clip.pid, w)) {
+      const ctl = new AbortController(), mine = trail; trail.ctl = ctl; player.pause();
+      paintTrailUi('Tracing ball… 0%');
+      try {
+        const cal = calibOf(meta), court = cal ? makeCourt(cal.corners, cal.kind) : null;
+        const from = Math.max(w.startMs, w.endMs - TRACE_MAX_SEC * 1000) / 1000;
+        const scan = await scanClip({ blob: st.blob, from, to: w.endMs / 1000, fps: 30, signal: ctl.signal, onProgress: f => { if (trail.ctl === ctl) $('trailNote').textContent = `Tracing ball… ${Math.round(f * 100)}%`; } });
+        const r = traceFromScan(scan, court);
+        const rec = { v: 1, s: w.startMs, e: w.endMs, sig: calibSig(meta), ok: r.ok, cov: Math.round(r.coverage * 100) / 100, pts: r.ok ? packTrack(r.track) : [] };
+        meta.trail = { ...(meta.trail ?? {}), [clip.pid]: rec };
+        try { await videos.patch(meta.id, { trail: meta.trail }); } catch (_) { /* cache is only a convenience */ }
+      } catch (e) {
+        if (trail !== mine) return; // the user moved to another clip: trailReset() already cleaned up, say nothing
+        trail.ctl = null;
+        if (e?.name === 'AbortError') { trail.on = false; trailLayer.clear(); paintTrailUi('Cancelled'); } else { trail.on = false; paintTrailUi('Could not trace this clip'); }
+        return;
+      }
+      trail.ctl = null;
+      if (st.cur?.clip.pid !== clip.pid || st.cur?.meta.id !== meta.id) return;
+      paintTrail(); play(st.cur); return;
+    }
+    paintTrail();
+  }
+
   // ---- AI assist (optional, suggestions only: never touches the score, never speaks) ----
   const blobBase64 = blob => new Promise((res, rej) => {
     const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob);
@@ -322,6 +380,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
 
   // ---- wiring (once) ----
   $('cAnalyse').onclick = analyse; $('aiTrim').onclick = applyAiTrim; $('aiUndo').onclick = undoAiTrim;
+  $('cTrail').onclick = toggleTrail;
   $('cReview').onclick = review; $('cCalib').onclick = () => editCourt();
   $('cOverlay').onclick = () => { ovl.setVisible(!ovl.visible); $('cOverlay').setAttribute('aria-pressed', String(ovl.visible)); };
   $('cPrev').onclick = () => step(-1); $('cNext').onclick = () => step(1);

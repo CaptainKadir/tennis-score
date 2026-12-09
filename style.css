@@ -158,6 +158,8 @@ body:not([data-tab="play"]) #clock { display: none; }
 .ovl-mark.in { background: rgba(60,200,100,.7); } .ovl-mark.out { background: rgba(255,80,80,.75); } .ovl-mark.close { background: rgba(255,200,0,.75); }
 .ovl-mark span { position: absolute; left: 50%; top: calc(-24px * var(--inv, 1)); transform: translateX(-50%); white-space: nowrap; font-size: calc(12px * var(--inv, 1)); font-weight: 700; color: #fff; background: rgba(0,0,0,.65); padding: calc(2px * var(--inv, 1)) calc(6px * var(--inv, 1)); border-radius: 8px; }
 #playerWrap, .framebox { position: relative; }
+.bt { stroke: #ffe94d; stroke-width: 4; vector-effect: non-scaling-stroke; stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+#cTrail[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .cliptools3 { display: flex; gap: 8px; } .cliptools3 .btn { padding: 0 6px; min-height: 44px; font-size: 15px; flex: 1; }
 .cliptools3 .btn[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .calstage { --ar: 1.7778; position: relative; touch-action: none; user-select: none; -webkit-user-select: none; width: min(100%, calc(42vh * var(--ar))); aspect-ratio: var(--ar); margin-inline: auto; background: #000; border-radius: 12px; overflow: hidden; }
