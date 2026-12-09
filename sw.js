@@ -1,5 +1,5 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v61';
+const CACHE = 'tennis-v63';
 const PREFIX = CACHE.replace(/\d+$/, ''); // only ever delete this app's own old caches
 const ASSETS = [
   'ai-assist.js',
@@ -362,7 +362,9 @@ const ASSETS = [
   'clips/bm_lewis/wins.m4a',
   'clips/bm_lewis/yonex.m4a',
 ];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
+// cache: 'reload' skips the browser's HTTP cache. Without it a release shipped within ~10 minutes of the previous one
+// can store the previous release's files in the new cache, and the mix breaks the app.
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 async function rangeResponse(range, res) {
