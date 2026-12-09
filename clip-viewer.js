@@ -10,6 +10,7 @@ import { createOverlay } from './court-ui.js';
 import { openCalibration } from './calibrate-ui.js';
 import { openReview } from './review.js';
 import { isDone } from './video-store.js';
+import { analyseClip, AiError, aiErrorMessage, compareWinner, trimFromSuggestion, fitsInline, MAX_INLINE_BYTES } from './ai-assist.js';
 
 const $ = id => document.getElementById(id);
 const SPEEDS = [1, 0.5];
@@ -21,6 +22,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
   ovl.setVisible(false); // watching clips: no court lines by default; the 'Court lines' button turns them on, Review line shows them
   let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0 };
   let exportFiles = null;
+  let aiUndo = null, aiBusy = false; // aiUndo: {rec, pid, prev} the trim before 'Trim to suggested'
   let needTap = false, clipFile = null; // {key, file} prepared single-point file, kept so a second tap can share it inside a fresh gesture
 
   const stars = meta => new Set(meta.stars ?? []);
@@ -32,7 +34,8 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
     exportFiles = null; clipFile = null; needTap = false; player.classList.remove('portrait');
-    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine']) $(id).hidden = true;
+    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine', 'clipAi']) $(id).hidden = true;
+    aiUndo = null;
     ovl.setCourt(null);
   }
 
@@ -76,6 +79,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     $('cStar').textContent = starred ? '★' : '☆'; $('cStar').setAttribute('aria-pressed', String(starred));
     $('cStar').setAttribute('aria-label', starred ? 'Remove star from this point' : 'Star this point');
     $('cSpeed').textContent = `${SPEEDS[st.speed]}×`;
+    paintAi();
     const idx = visible().findIndex(x => x.clip.pid === clip.pid && x.meta.id === meta.id);
     $('cPrev').disabled = idx <= 0; $('cNext').disabled = idx < 0 || idx >= visible().length - 1;
   }
@@ -259,7 +263,65 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     });
   }
 
+  // ---- AI assist (optional, suggestions only: never touches the score, never speaks) ----
+  const blobBase64 = blob => new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob);
+  });
+  function paintAi() {
+    const cfg = settings.ai?.() ?? {}, on = !!(cfg.enabled && cfg.key);
+    $('clipAi').hidden = !on || !st.cur;
+    if (!on || !st.cur) return;
+    const { meta, clip } = st.cur, r = meta.ai?.[clip.pid];
+    $('cAnalyse').disabled = aiBusy; $('cAnalyse').textContent = aiBusy ? 'Analysing…' : r ? 'Analyse again' : 'Analyse with AI';
+    $('aiOut').hidden = !r; if (!r) return;
+    const cmp = compareWinner(r, clip), name = i => st.names[i] || `Player ${i + 1}`;
+    const w = $('aiWinner'); w.replaceChildren(); w.classList.remove('warn');
+    if (cmp.status === 'unknown') w.textContent = 'Winner guess: unclear';
+    else {
+      w.textContent = `Winner guess: ${name(cmp.predicted)}`;
+      if (cmp.status === 'disagree') { w.classList.add('warn'); w.textContent += ` ⚠ differs from your score (${name(clip.winner)}). Score unchanged.`; }
+    }
+    $('aiNote').textContent = r.note || 'No note.';
+    $('aiShots').textContent = `${r.shots != null ? `About ${r.shots} shots. ` : ''}AI suggestion, can be wrong.`;
+    const can = !!trimFromSuggestion(r, clip);
+    $('aiTrim').hidden = !can; $('aiUndo').hidden = !(aiUndo && aiUndo.rec === meta.id && aiUndo.pid === clip.pid);
+  }
+  async function analyse() {
+    if (!st.cur || !st.blob || aiBusy) return;
+    const cfg = settings.ai?.() ?? {}; if (!cfg.enabled || !cfg.key) return;
+    const { meta, clip } = st.cur, blob0 = st.blob, w = playWindow(clip, meta.durationMs, meta.trims?.[clip.pid]);
+    aiBusy = true; paintAi();
+    try {
+      const type = blob0.type || meta.mime || '';
+      if (!type.includes('mp4')) throw new AiError('nocut');
+      let cut; try { cut = await cutMp4(blobSource(blob0), w.startMs, w.endMs); } catch (_) { cut = null; }
+      if (!cut) throw new AiError('nocut');
+      const file = new Blob(cut.parts, { type: 'video/mp4' });
+      if (!fitsInline(file.size)) { toast(`${aiErrorMessage('toobig')} (${formatBytes(file.size)}, limit ${formatBytes(MAX_INLINE_BYTES)})`); return; }
+      const base64 = await blobBase64(file);
+      const res = await analyseClip({ fetchImpl: (u, i) => fetch(u, i), key: cfg.key, model: cfg.model, base64, bytes: file.size, mime: 'video/mp4', clipSec: cut.durationMs / 1000, online: navigator.onLine !== false });
+      const saved = { ...res, absStartMs: res.startSec != null ? Math.round(cut.startMs + res.startSec * 1000) : null, absEndMs: res.endSec != null ? Math.round(cut.startMs + res.endSec * 1000) : null, model: cfg.model, at: Date.now() };
+      await patchMeta(meta, { ai: { ...(meta.ai ?? {}), [clip.pid]: saved } });
+      toast('AI suggestion ready');
+    } catch (e) { toast(e instanceof AiError ? e.message : aiErrorMessage('rejected')); }
+    finally { aiBusy = false; if (st.cur) paintAi(); }
+  }
+  async function applyAiTrim() {
+    if (!st.cur) return; const { meta, clip } = st.cur, r = meta.ai?.[clip.pid], t = trimFromSuggestion(r, clip);
+    if (!t) return;
+    aiUndo = { rec: meta.id, pid: clip.pid, prev: meta.trims?.[clip.pid] ?? null };
+    await patchMeta(meta, { trims: { ...(meta.trims ?? {}), [clip.pid]: t } });
+    toast('Trimmed to the suggestion. Undo trim puts it back.'); play(st.cur);
+  }
+  async function undoAiTrim() {
+    if (!st.cur || !aiUndo || aiUndo.rec !== st.cur.meta.id || aiUndo.pid !== st.cur.clip.pid) return;
+    const { meta } = st.cur, { pid, prev } = aiUndo, trims = { ...(meta.trims ?? {}) };
+    if (prev) trims[pid] = prev; else delete trims[pid];
+    aiUndo = null; await patchMeta(meta, { trims }); play(st.cur);
+  }
+
   // ---- wiring (once) ----
+  $('cAnalyse').onclick = analyse; $('aiTrim').onclick = applyAiTrim; $('aiUndo').onclick = undoAiTrim;
   $('cReview').onclick = review; $('cCalib').onclick = () => editCourt();
   $('cOverlay').onclick = () => { ovl.setVisible(!ovl.visible); $('cOverlay').setAttribute('aria-pressed', String(ovl.visible)); };
   $('cPrev').onclick = () => step(-1); $('cNext').onclick = () => step(1);

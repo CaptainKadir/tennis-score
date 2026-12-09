@@ -90,6 +90,12 @@
     <p class="hint">Watch Double Tap and the headset button send Play/Pause. A single press stars the last point's video clip (it waits about 2 seconds so a double press can still undo). With no recording or no points yet it repeats the score instead.</p>
     <div class="field"><label for="theme">Appearance</label><select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   </div>
+  <div class="card"><h2>AI assist</h2>
+    <div class="field"><label for="aiOn">AI assist</label><select id="aiOn"><option value="false">Off</option><option value="true">On</option></select></div>
+    <div class="field"><label for="aiKey">Gemini key</label><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste key"></div>
+    <div class="field"><label for="aiModel">Model</label><select id="aiModel"></select></div>
+    <div class="field"><span id="aiStatus" class="hint"></span><button id="aiRemove" class="linkbtn del">Remove key</button></div>
+    <p class="hint"><b>Footage is uploaded to Google.</b> When you tap Analyse on a clip, that point's video (no sound) is sent to Google's Gemini service with your key, and nothing is sent otherwise. Free keys may let Google use uploads to improve its products; paid keys generally do not. The key stays on this phone only: it is not in backups, exports or shared text. Analysis only gives suggestions. It never changes the score and is never spoken.</p></div>
   <div class="card"><h2>Help</h2><div class="field"><label for="showWelcome">First-run guide</label><button id="showWelcome" class="linkbtn">Open</button></div>
     <div class="field"><span class="lbl">App version</span><span id="appVersion" class="hint">…</span></div></div>
   <div class="card"><h2>Audio tips</h2>
@@ -139,6 +145,13 @@
         <button id="cReview" class="btn ghost">Review line</button>
         <button id="cOverlay" class="btn ghost" aria-pressed="false">Court lines</button>
         <button id="cCalib" class="btn ghost">Mark court</button>
+      </div>
+      <div id="clipAi" class="stack" hidden>
+        <button id="cAnalyse" class="btn ghost">Analyse with AI</button>
+        <div id="aiOut" class="aiout" hidden>
+          <div id="aiWinner"></div><div id="aiNote" class="hint"></div><div id="aiShots" class="hint"></div>
+          <div class="duo"><button id="aiTrim" class="btn ghost">Trim to suggested start/end</button><button id="aiUndo" class="btn ghost" hidden>Undo trim</button></div>
+        </div>
       </div>
       <div id="clipTrim" class="triml" hidden>
         <span class="lbl">Lead <b id="trimLead">3s</b></span><button id="trimLeadMinus" class="linkbtn" aria-label="Shorter lead">−</button><button id="trimLeadPlus" class="linkbtn" aria-label="Longer lead">+</button>

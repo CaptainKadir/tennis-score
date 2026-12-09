@@ -8,6 +8,7 @@ import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
+import { MODELS, loadAiKey, saveAiKey, clearAiKey } from './ai-assist.js';
 import { elapsedMs, pauseClock, resumeClock, reopenClock } from './clock.js';
 import { rematchSettings } from './rematch.js';
 import { createPressGuard } from './guard.js';
@@ -525,7 +526,7 @@ function openDetail(e, live = false) {
 $('dClose').onclick = () => $('detail').close();
 
 // ---------- clips (viewer lives in clip-viewer.js) ----------
-const viewer = createClipViewer({ videos, toast, formatBytes, settings: { lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
+const viewer = createClipViewer({ videos, toast, formatBytes, settings: { ai: () => ({ ...prefs.ai, key: loadAiKey(localStorage) }), lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
 $('detail').addEventListener('close', () => viewer.release());
 // Clips of the running match: saved parts plus a snapshot of the one still recording.
 // The snapshot flushes the pending chunk with requestData() and does not stop or alter the capture.
@@ -642,6 +643,20 @@ $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyThe
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
 $('pressAction').value = prefs.pressAction;
 $('pressAction').onchange = () => { prefs = { ...prefs, pressAction: $('pressAction').value }; savePrefs(localStorage, prefs); };
+// AI assist: on/off and model live in prefs; the key has its own localStorage slot and is never rendered back into the field.
+function paintAi() {
+  const has = !!loadAiKey(localStorage);
+  $('aiOn').value = String(prefs.ai.enabled); $('aiModel').value = prefs.ai.model;
+  $('aiStatus').textContent = has ? 'Key saved on this phone.' : 'No key saved.';
+  $('aiRemove').hidden = !has; $('aiKey').value = '';
+  $('aiKey').placeholder = has ? 'Replace key' : 'Paste key';
+}
+for (const [id, label] of MODELS) $('aiModel').append(new Option(label, id));
+$('aiOn').onchange = () => { prefs = { ...prefs, ai: { ...prefs.ai, enabled: $('aiOn').value === 'true' } }; savePrefs(localStorage, prefs); };
+$('aiModel').onchange = () => { prefs = { ...prefs, ai: { ...prefs.ai, model: $('aiModel').value } }; savePrefs(localStorage, prefs); };
+$('aiKey').onchange = () => { saveAiKey(localStorage, $('aiKey').value); paintAi(); toast(loadAiKey(localStorage) ? 'Key saved on this phone' : 'No key saved'); };
+$('aiRemove').onclick = () => { clearAiKey(localStorage); paintAi(); toast('Key removed'); };
+paintAi();
 $('headsetUndo').value = String(prefs.headsetUndo);
 $('headsetUndo').onchange = () => { prefs = { ...prefs, headsetUndo: $('headsetUndo').value === 'true' }; savePrefs(localStorage, prefs); };
 paintVideoSettings();

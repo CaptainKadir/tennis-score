@@ -2,9 +2,10 @@ import { DEFAULT_VOICE, validVoice } from './voices.js';
 import { DEFAULT_VIDEO, normalizeVideo } from './video-config.js';
 import { normalizeCalib } from './calibration.js';
 import { normalizePressAction } from './press-action.js';
+import { normalizeAi } from './ai-assist.js';
 
 const KEY = 'tennis-prefs-v1';
-export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark', headsetUndo: true, onboarded: false, video: { ...DEFAULT_VIDEO }, calib: null, lineSuggest: false, pressAction: 'star' };
+export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark', headsetUndo: true, onboarded: false, video: { ...DEFAULT_VIDEO }, calib: null, lineSuggest: false, pressAction: 'star', ai: normalizeAi() };
 
 export function loadPrefs(storage) {
   try {
@@ -20,6 +21,7 @@ export function loadPrefs(storage) {
         calib: normalizeCalib(p.calib),
         lineSuggest: p.lineSuggest === true,
         pressAction: normalizePressAction(p.pressAction),
+        ai: normalizeAi(p.ai),
       };
     }
   } catch (_) { /* fall through */ }

@@ -1,7 +1,8 @@
 // Cache-first service worker. Bump CACHE on every release.
-const CACHE = 'tennis-v54';
+const CACHE = 'tennis-v57';
 const PREFIX = CACHE.replace(/\d+$/, ''); // only ever delete this app's own old caches
 const ASSETS = [
+  'ai-assist.js',
   'audio.js',
   'backup.js',
   'ball-scan.js',

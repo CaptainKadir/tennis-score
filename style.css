@@ -183,3 +183,8 @@ dialog.review[open] { display: flex; }
 .revrow #rPlay { flex: .7; } .revrow #rFrameBack, .revrow #rFrameFwd { flex: 1.4; }
 .revzoom { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
 .revverdict { margin: 0; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); font-size: 14px; line-height: 1.35; }
+
+.aiout { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; font-size: 15px; }
+.aiout .warn { color: var(--p2-text); font-weight: 600; }
+.aiout .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
+#aiKey { flex: 1; min-width: 0; max-width: 60%; min-height: 44px; font-size: 16px; text-align: right; }
