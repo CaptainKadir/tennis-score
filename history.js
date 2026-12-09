@@ -1,6 +1,5 @@
 import { nameLabel } from './names.js';
 import { elapsedMs } from './clock.js';
-import { normalizeHealth } from './health.js';
 
 const KEY = 'tennis-history-v1';
 const MAX = 50;
@@ -38,17 +37,6 @@ function save(storage, list) {
 export function addEntry(storage, entry) { save(storage, [entry, ...loadHistory(storage)]); }
 export function deleteEntry(storage, id) { save(storage, loadHistory(storage).filter(e => e.id !== id)); }
 
-// Attach (or with null, remove) Apple Watch health data on one saved match. False if the match or data is invalid.
-export function setHealth(storage, id, health) {
-  const list = loadHistory(storage);
-  const i = list.findIndex(e => e.id === id);
-  if (i < 0) return false;
-  const next = { ...list[i] };
-  if (health == null) delete next.health;
-  else { const h = normalizeHealth(health); if (!h) return false; next.health = h; }
-  list[i] = next; save(storage, list); return true;
-}
-
 export function summaryText(e) {
   const w = e.winner, l = 1 - w;
   const sets = e.sets.map(([a, b]) => (w === 0 ? `${a}-${b}` : `${b}-${a}`)).join(' ');
@@ -69,10 +57,7 @@ function cleanEntry(e) {
     && Number.isFinite(e.durationSec) && e.durationSec >= 0
     && typeof e.format === 'string' && e.format.length <= 20;
   if (!ok) return null;
-  const out = { id: e.id, date: e.date, names: [...e.names], sets: e.sets.map(s => [...s]), winner: e.winner, durationSec: e.durationSec, format: e.format };
-  const health = normalizeHealth(e.health); // invalid health is dropped, the match is kept
-  if (health) out.health = health;
-  return out;
+  return { id: e.id, date: e.date, names: [...e.names], sets: e.sets.map(s => [...s]), winner: e.winner, durationSec: e.durationSec, format: e.format };
 }
 
 export function exportHistory(storage) {

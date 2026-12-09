@@ -3,10 +3,9 @@ import { DEFAULT_VIDEO, normalizeVideo } from './video-config.js';
 import { normalizeCalib } from './calibration.js';
 import { normalizePressAction } from './press-action.js';
 import { normalizeAi } from './ai-assist.js';
-import { normalizeShortcutName } from './health.js';
 
 const KEY = 'tennis-prefs-v1';
-export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark', headsetUndo: true, onboarded: false, video: { ...DEFAULT_VIDEO }, calib: null, lineSuggest: false, pressAction: 'star', ai: normalizeAi(), shortcutName: normalizeShortcutName() };
+export const defaultPrefs = { voice: true, announcer: DEFAULT_VOICE, theme: 'dark', headsetUndo: true, onboarded: false, video: { ...DEFAULT_VIDEO }, calib: null, lineSuggest: false, pressAction: 'star', ai: normalizeAi() };
 
 export function loadPrefs(storage) {
   try {
@@ -23,7 +22,6 @@ export function loadPrefs(storage) {
         lineSuggest: p.lineSuggest === true,
         pressAction: normalizePressAction(p.pressAction),
         ai: normalizeAi(p.ai),
-        shortcutName: normalizeShortcutName(p.shortcutName),
       };
     }
   } catch (_) { /* fall through */ }
