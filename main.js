@@ -3,6 +3,7 @@ import { callFor, undoCallFor, repeatCallFor } from './calls.js';
 import { saveMatch, loadMatch, clearMatch, resumeKind } from './storage.js';
 import { displayModel } from './display.js';
 import { nowPlaying } from './nowplaying.js';
+import { pickTarget, locate, addStar, routePress, starredNowPlaying } from './press-action.js';
 import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
@@ -22,6 +23,10 @@ import { pointTags } from './tags.js';
 import { storageStatus, oldestPlan } from './video-policy.js';
 import { bitrateFor, gbPerHour, fpsHint } from './video-config.js';
 import { createClipViewer } from './clip-viewer.js';
+import { calibFor, makeCalib } from './calibration.js';
+import { makeCourt } from './court-homography.js';
+import { createOverlay } from './court-ui.js';
+import { openCalibration } from './calibrate-ui.js';
 import { isDone } from './video-store.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
@@ -85,8 +90,9 @@ function render() {
 
 // Live score as the Now Playing title (Apple Watch, lock screen). audio.js owns the controls; this only sets the text.
 let lastNowPlaying = '';
+let flashUntil = 0;       // while set, the Now Playing artist line shows a short confirmation (e.g. "★ Point 4 starred")
 function updateNowPlaying() {
-  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !match) return;
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !match || Date.now() < flashUntil) return;
   const r = nowPlaying(displayModel(match)), key = r.title + '|' + r.artist;
   if (key === lastNowPlaying) return;
   lastNowPlaying = key;
@@ -145,12 +151,40 @@ function undo() {
   render();
 }
 
-// Headset / Watch Play/Pause: once repeats the score, twice within 2 s undoes (if enabled).
+// Headset / Watch Play/Pause (Apple Watch Double Tap). Twice within 2 s undoes (if enabled).
+// A single press stars the last point's clip (prefs.pressAction 'star', default) or repeats the score ('repeat').
+// The star waits out the double-press window so a double press that undoes never stars the point it removes;
+// with no clip to star the score is repeated at once, so the button is never dead.
 const pressGuard = createPressGuard(2000);
-function headsetPress() {
+let starTimer = null;
+async function starTarget() {
+  let metas = []; try { metas = await videos.listMeta(); } catch (_) { /* no IndexedDB */ }
+  return { metas, target: pickTarget({ timeline, metas, matchKey: match.startedAt }) };
+}
+function flashNowPlaying(text) {
+  toast(text);
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !match) return;
+  const r = starredNowPlaying(nowPlaying(displayModel(match)), Number(text.match(/\d+/)?.[0]));
+  flashUntil = Date.now() + 3000;
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title: r.title, artist: text }); } catch (_) { /* unsupported */ }
+  setTimeout(() => { flashUntil = 0; lastNowPlaying = ''; updateNowPlaying(); }, 3100);
+}
+async function starPoint(pid) {
+  const { metas } = await starTarget();
+  const loc = locate(timeline, metas, pid);
+  if (!loc) return;   // undone while waiting
+  queue(async () => { const cur = (await videos.listMeta()).find(x => x.id === loc.rec); await videos.patch(loc.rec, { stars: addStar(cur?.stars, pid) }); }, () => toast('Could not star the point'));
+  flashNowPlaying(`★ Point ${loc.n} starred`);
+}
+async function headsetPress() {
   if (!match) return;
-  if (prefs.headsetUndo && pressGuard.press(Date.now())) { undo(); return; }
-  speak(repeatCallFor(match));
+  if (prefs.headsetUndo && pressGuard.press(Date.now())) { clearTimeout(starTimer); starTimer = null; undo(); return; }
+  if (prefs.pressAction !== 'star') { speak(repeatCallFor(match)); return; }
+  const { target } = await starTarget();
+  if (routePress('star', target) !== 'star') { speak(repeatCallFor(match)); return; }
+  const pid = target.pid;
+  clearTimeout(starTimer);
+  starTimer = setTimeout(() => { starTimer = null; starPoint(pid); }, prefs.headsetUndo ? 2000 : 0);
 }
 
 function begin(m, fresh) {
@@ -257,6 +291,8 @@ function paintVideoSettings() {
 function setVideoPref(k, val) { prefs = { ...prefs, video: { ...prefs.video, [k]: val } }; savePrefs(localStorage, prefs); recorder.configure(prefs.video); paintVideoSettings(); }
 $('vOrient').onchange = () => setVideoPref('orientation', $('vOrient').value);
 $('vLens').onchange = () => setVideoPref('lens', $('vLens').value);
+$('vSuggest').value = String(prefs.lineSuggest);
+$('vSuggest').onchange = () => { prefs = { ...prefs, lineSuggest: $('vSuggest').value === 'true' }; savePrefs(localStorage, prefs); };
 $('vFps').onchange = () => setVideoPref('fps', Number($('vFps').value));
 $('reviewBtn').onclick = () => { if (match) openDetail(null, true); };
 setInterval(() => { if (recorder.active) updateRecUI(); }, 1000);
@@ -320,13 +356,33 @@ async function beginRecording() {
   const note = [recorder.info?.lensNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
   const id = recorder.id, matchKey = match.startedAt;
   flag.set(matchKey);
-  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, status: 'recording', createdAt: Date.now() }));
+  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
   navigator.storage?.persist?.().catch?.(() => {});
   updateRecUI();
   const st = await storageNow(); if (st.level === 'low') toast(`Low storage: ${freeText(st)}`);
 }
 // First recording of a match goes through a framing screen; later parts start straight away.
 const fr = $('frame');
+const frameOvl = createOverlay($('framePreview'));
+let pendingCalib = null;  // court marked on the framing screen (or the remembered one), stored with the next recording
+const recOrientation = () => { const i = recorder.info; return i && i.height ? (i.height > i.width ? 'portrait' : 'landscape') : prefs.video.orientation; };
+function paintFrameCalib() {
+  const c = pendingCalib ? makeCourt(pendingCalib.corners, pendingCalib.kind) : null;
+  frameOvl.setCourt(c);
+  $('frameCalState').textContent = c ? 'Court lines marked. Check they sit on the real lines. Do not move the phone after this.' : 'Court lines not marked (optional, for Review line)';
+  $('frameCal').textContent = c ? 'Re-mark' : 'Mark court lines';
+}
+$('frameCal').onclick = () => {
+  openCalibration({
+    kind: pendingCalib?.kind ?? 'doubles', corners: pendingCalib?.corners ?? [],
+    prepare: async v => { v.srcObject = recorder.stream; await v.play().catch(() => {}); await new Promise(res => (v.videoWidth ? res() : (v.onloadedmetadata = res))); },
+    onSave: ({ kind, corners }) => {
+      pendingCalib = makeCalib(kind, corners, { orientation: recOrientation(), lens: prefs.video.lens });
+      prefs = { ...prefs, calib: pendingCalib }; savePrefs(localStorage, prefs); paintFrameCalib();
+    },
+    onError: () => toast('Could not open the camera preview'),
+  });
+};
 let framingGo = false;
 async function openFraming() {
   try { await recorder.preview(); }
@@ -341,6 +397,7 @@ async function openFraming() {
     ? 'Prop the phone upright on a fence or tripod, behind the baseline. Turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.'
     : 'Prop the phone on a fence or tripod, behind the baseline. Hold it landscape and turn on rotation lock in Control Center so it does not flip. Line the net and baselines up with the grid.';
   $('frameFree').textContent = freeText(await storageNow());
+  pendingCalib = calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }); paintFrameCalib();
   $('frameStart').disabled = false; framingGo = false;
   fr.showModal();
 }
@@ -468,7 +525,7 @@ function openDetail(e, live = false) {
 $('dClose').onclick = () => $('detail').close();
 
 // ---------- clips (viewer lives in clip-viewer.js) ----------
-const viewer = createClipViewer({ videos, toast, formatBytes });
+const viewer = createClipViewer({ videos, toast, formatBytes, settings: { lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
 $('detail').addEventListener('close', () => viewer.release());
 // Clips of the running match: saved parts plus a snapshot of the one still recording.
 // The snapshot flushes the pending chunk with requestData() and does not stop or alter the capture.
@@ -583,6 +640,8 @@ $('announcer').onchange = () => { prefs = { ...prefs, announcer: $('announcer').
 $('previewVoice').onclick = () => { const a = new Audio(`clips/${prefs.announcer}/deuce.m4a`); a.play().catch(() => toast('Could not play sample')); };
 $('voice').value = String(prefs.voice); $('theme').value = prefs.theme; applyTheme();
 $('voice').onchange = () => { prefs = { ...prefs, voice: $('voice').value === 'true' }; savePrefs(localStorage, prefs); };
+$('pressAction').value = prefs.pressAction;
+$('pressAction').onchange = () => { prefs = { ...prefs, pressAction: $('pressAction').value }; savePrefs(localStorage, prefs); };
 $('headsetUndo').value = String(prefs.headsetUndo);
 $('headsetUndo').onchange = () => { prefs = { ...prefs, headsetUndo: $('headsetUndo').value === 'true' }; savePrefs(localStorage, prefs); };
 paintVideoSettings();

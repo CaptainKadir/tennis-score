@@ -148,3 +148,38 @@ body:not([data-tab="play"]) #clock { display: none; }
 .triml .linkbtn { min-width: 44px; font-size: 22px; }
 #dClips .duo .btn { min-height: 44px; padding: 10px 6px; font-size: 16px; }
 #videoFree.err { color: var(--danger); font-weight: 600; }
+
+/* court overlay, calibration, review */
+.ovl { position: absolute; pointer-events: none; z-index: 2; }
+.ovl svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cl { stroke: rgba(255,255,255,.8); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.cl.edge { stroke: #fff; stroke-width: 2; } .cl.net { stroke-dasharray: 6 4; stroke: rgba(255,225,80,.9); }
+.ovl-mark { position: absolute; width: calc(18px * var(--inv, 1)); height: calc(18px * var(--inv, 1)); margin: calc(-9px * var(--inv, 1)) 0 0 calc(-9px * var(--inv, 1)); border-radius: 50%; border: calc(2px * var(--inv, 1)) solid #fff; background: rgba(255,200,0,.55); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.ovl-mark.in { background: rgba(60,200,100,.7); } .ovl-mark.out { background: rgba(255,80,80,.75); } .ovl-mark.close { background: rgba(255,200,0,.75); }
+.ovl-mark span { position: absolute; left: 50%; top: calc(-24px * var(--inv, 1)); transform: translateX(-50%); white-space: nowrap; font-size: calc(12px * var(--inv, 1)); font-weight: 700; color: #fff; background: rgba(0,0,0,.65); padding: calc(2px * var(--inv, 1)) calc(6px * var(--inv, 1)); border-radius: 8px; }
+#playerWrap, .framebox { position: relative; }
+.cliptools3 { display: flex; gap: 8px; } .cliptools3 .btn { padding: 0 6px; min-height: 44px; font-size: 15px; flex: 1; }
+.cliptools3 .btn[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.calstage { --ar: 1.7778; position: relative; touch-action: none; user-select: none; -webkit-user-select: none; width: min(100%, calc(42vh * var(--ar))); aspect-ratio: var(--ar); margin-inline: auto; background: #000; border-radius: 12px; overflow: hidden; }
+.calstage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.calpoly { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .calpoly polygon, .calpoly polyline { fill: rgba(80,200,120,.12); stroke: #52c778; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.calhandles { position: absolute; inset: 0; pointer-events: none; }
+.calh { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: rgba(255,59,48,.85); border: 2px solid #fff; color: #fff; font: 700 14px/24px system-ui; text-align: center; } .calh.on { transform: scale(1.25); }
+.calmag { position: absolute; top: 8px; right: 8px; width: 96px; height: 96px; border-radius: 50%; border: 2px solid #fff; background: #000; z-index: 5; pointer-events: none; }
+dialog.review { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); box-sizing: border-box; flex-direction: column; gap: 8px; }
+dialog.review[open] { display: flex; }
+.revhead { display: flex; justify-content: space-between; align-items: center; } .revhead b { font-size: 16px; }
+.revstage { position: relative; flex: 1 1 auto; min-height: 0; background: #000; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.revwrap { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.revwrap video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.revbar { position: relative; height: 44px; display: flex; align-items: center; touch-action: none; }
+.revbar::before { content: ''; position: absolute; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--line); }
+.revbar i { position: absolute; left: 0; height: 6px; border-radius: 3px; background: var(--accent); width: 0; }
+.revbar b { position: absolute; width: 4px; height: 24px; margin-left: -2px; border-radius: 2px; background: #ffc800; }
+.revinfo { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 18px; }
+.revrow { display: flex; gap: 6px; align-items: center; }
+.revrow button { white-space: nowrap; flex: 1; min-height: 44px; min-width: 44px; border: 0; border-radius: 12px; background: var(--card); color: var(--text); box-shadow: var(--shadow); font-size: 15px; font-weight: 600; padding: 0 4px; }
+.revrow button[aria-pressed="true"] { outline: 2px solid var(--accent); } .revrow button:disabled { opacity: .45; }
+.revrow #rPlay { flex: .7; } .revrow #rFrameBack, .revrow #rFrameFwd { flex: 1.4; }
+.revzoom { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
+.revverdict { margin: 0; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); font-size: 14px; line-height: 1.35; }

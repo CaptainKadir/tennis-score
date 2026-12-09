@@ -4,14 +4,21 @@
 import { clipsFor, clipTime, playWindow, filterClips } from './recording-timeline.js';
 import { clipShareText, clipFileName } from './video-policy.js';
 import { cutMp4, blobSource } from './mp4-cut.js';
+import { makeCourt } from './court-homography.js';
+import { normalizeCalib, makeCalib } from './calibration.js';
+import { createOverlay } from './court-ui.js';
+import { openCalibration } from './calibrate-ui.js';
+import { openReview } from './review.js';
 import { isDone } from './video-store.js';
 
 const $ = id => document.getElementById(id);
 const SPEEDS = [1, 0.5];
 const FILTERS = [['all', 'All'], ['starred', '★ Starred'], ['bp', 'Break points']];
 
-export function createClipViewer({ videos, toast, formatBytes }) {
+export function createClipViewer({ videos, toast, formatBytes, settings = {} }) {
   const player = $('clipPlayer');
+  const ovl = createOverlay(player);
+  ovl.setVisible(false); // watching clips: no court lines by default; the 'Court lines' button turns them on, Review line shows them
   let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0 };
   let exportFiles = null;
   let needTap = false, clipFile = null; // {key, file} prepared single-point file, kept so a second tap can share it inside a fresh gesture
@@ -25,7 +32,8 @@ export function createClipViewer({ videos, toast, formatBytes }) {
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
     exportFiles = null; clipFile = null; needTap = false; player.classList.remove('portrait');
-    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare']) $(id).hidden = true;
+    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine']) $(id).hidden = true;
+    ovl.setCourt(null);
   }
 
   async function blobFor(meta) { return meta.blob ?? await videos.getBlob(meta.id); }
@@ -41,8 +49,9 @@ export function createClipViewer({ videos, toast, formatBytes }) {
         player.src = st.url; player.hidden = false;
         await new Promise((res, rej) => { player.onloadedmetadata = res; player.onerror = () => rej(new Error('decode')); });
         player.classList.toggle('portrait', player.videoHeight > player.videoWidth);
+        ovl.layout();
       }
-      st.cur = item;
+      st.cur = item; paintCourt();
       const dur = Math.min(meta.durationMs, (player.duration || Infinity) * 1000);
       const w = playWindow(clip, dur, meta.trims?.[clip.pid]);
       player.playbackRate = SPEEDS[st.speed];
@@ -57,7 +66,7 @@ export function createClipViewer({ videos, toast, formatBytes }) {
   function paintNow(w) {
     const { meta, clip } = st.cur;
     $('clipNow').hidden = $('clipTools').hidden = false;
-    $('clipTrim').hidden = false; $('cShare').hidden = false;
+    $('clipTrim').hidden = false; $('cShare').hidden = false; $('clipLine').hidden = false;
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
     $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
@@ -209,7 +218,50 @@ export function createClipViewer({ videos, toast, formatBytes }) {
     }
   }
 
+  // ---- court lines + line review ----
+  const calibOf = meta => normalizeCalib(meta.calib);
+  function paintCourt() {
+    if (!st.cur) { ovl.setCourt(null); return; }
+    const c = calibOf(st.cur.meta);
+    ovl.setCourt(c ? makeCourt(c.corners, c.kind) : null);
+    $('cOverlay').disabled = !c; $('cOverlay').setAttribute('aria-pressed', String(!!c && ovl.visible));
+    $('cCalib').textContent = c ? 'Edit court' : 'Mark court';
+  }
+  // Mark/edit the court on a still of this recording; `done(calib)` runs after saving.
+  function editCourt(done) {
+    if (!st.cur || !st.url) { toast('Play a clip first'); return; }
+    const { meta, clip } = st.cur, old = calibOf(meta), url = st.url;
+    openCalibration({
+      kind: old?.kind ?? 'doubles', corners: old?.corners ?? [],
+      async prepare(v) {
+        v.src = url;
+        await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('decode')); });
+        await new Promise(res => { v.onseeked = res; v.currentTime = Math.max(0, clip.startMs / 1000); });
+      },
+      onSave: async ({ kind, corners }) => {
+        const vid = { orientation: player.videoHeight > player.videoWidth ? 'portrait' : 'landscape', lens: meta.video?.lens ?? settings.lens?.() ?? 'wide' };
+        const calib = makeCalib(kind, corners, vid);
+        await patchMeta(meta, { calib }); settings.remember?.(calib); paintCourt(); done?.(calib);
+        toast('Court saved. Keep the camera still: the lines only match while it does not move.');
+      },
+      onError: () => toast('Could not open this video'),
+    });
+  }
+  function review() {
+    if (!st.cur || !st.blob) { toast('Play a clip first'); return; }
+    const { meta, clip } = st.cur; player.pause();
+    openReview({
+      blob: st.blob, meta, clip, win: playWindow(clip, meta.durationMs, meta.trims?.[clip.pid]), title: st.title,
+      calib: calibOf(meta), lineSuggest: !!settings.lineSuggest?.(), toast,
+      onBounce: (pid, b) => patchMeta(meta, { bounces: { ...(meta.bounces ?? {}), [pid]: b ? { t: b.t, ...(b.x != null ? { x: b.x, y: b.y } : {}) } : undefined } }),
+      editCourt,
+      onClose: () => paintCourt(),
+    });
+  }
+
   // ---- wiring (once) ----
+  $('cReview').onclick = review; $('cCalib').onclick = () => editCourt();
+  $('cOverlay').onclick = () => { ovl.setVisible(!ovl.visible); $('cOverlay').setAttribute('aria-pressed', String(ovl.visible)); };
   $('cPrev').onclick = () => step(-1); $('cNext').onclick = () => step(1);
   $('cSpeed').onclick = () => { st.speed = (st.speed + 1) % SPEEDS.length; player.playbackRate = SPEEDS[st.speed]; $('cSpeed').textContent = `${SPEEDS[st.speed]}×`; };
   $('cStar').onclick = toggleStar;

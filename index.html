@@ -33,7 +33,7 @@
     <button id="start" class="btn primary">Start match</button>
     <button id="resume" class="btn ghost" hidden>Resume saved match</button>
     <button id="reopen" class="btn ghost" hidden>Reopen finished match to undo</button>
-    <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2. Play/Pause once repeats the score, twice undoes. Tap the clock to pause it.</p>
+    <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2. Play/Pause once stars the last point's clip (or repeats the score, see Settings), twice undoes. Tap the clock to pause it.</p>
   </div>
 
   <div id="match" class="stack" hidden>
@@ -86,6 +86,8 @@
     <div class="field"><label for="previewVoice">Voice preview</label><button id="previewVoice" class="linkbtn">Play sample</button></div>
     <div class="field"><label for="voice">Spoken score</label><select id="voice"><option value="true">On</option><option value="false">Off</option></select></div>
     <div class="field"><label for="headsetUndo">Headset Play/Pause</label><select id="headsetUndo"><option value="true">Twice = undo</option><option value="false">Repeat score only</option></select></div>
+    <div class="field"><label for="pressAction">Single Play/Pause press</label><select id="pressAction"><option value="star">Star last point</option><option value="repeat">Repeat score</option></select></div>
+    <p class="hint">Watch Double Tap and the headset button send Play/Pause. A single press stars the last point's video clip (it waits about 2 seconds so a double press can still undo). With no recording or no points yet it repeats the score instead.</p>
     <div class="field"><label for="theme">Appearance</label><select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   </div>
   <div class="card"><h2>Help</h2><div class="field"><label for="showWelcome">First-run guide</label><button id="showWelcome" class="linkbtn">Open</button></div>
@@ -97,6 +99,8 @@
     <div class="field"><label for="vLens">Lens</label><select id="vLens"><option value="wide">Wide</option><option value="ultra">Ultra wide 0.5×</option></select></div>
     <div class="field"><label for="vFps">Frame rate</label><select id="vFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></div>
     <p id="vHint" class="hint"></p>
+    <div class="field"><label for="vSuggest">Experimental line suggestion</label><select id="vSuggest"><option value="false">Off</option><option value="true">On</option></select></div>
+    <p class="hint">Off by default. When on, Review line gets a "Suggest call" button that guesses In or Out from the saved clip. It is only a suggestion and can be wrong. It is never spoken and never changes the score.</p>
     <div class="field"><span class="lbl">Stored videos</span><span id="videoSize" class="hint">…</span></div>
     <div class="field"><span class="lbl">Free space</span><span id="videoFree" class="hint">…</span></div>
     <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
@@ -131,6 +135,11 @@
         <button id="cSpeed" class="btn ghost" aria-label="Playback speed">1×</button>
         <button id="cStar" class="btn ghost" aria-label="Star this point">☆</button>
       </div>
+      <div id="clipLine" class="cliptools3" hidden>
+        <button id="cReview" class="btn ghost">Review line</button>
+        <button id="cOverlay" class="btn ghost" aria-pressed="false">Court lines</button>
+        <button id="cCalib" class="btn ghost">Mark court</button>
+      </div>
       <div id="clipTrim" class="triml" hidden>
         <span class="lbl">Lead <b id="trimLead">3s</b></span><button id="trimLeadMinus" class="linkbtn" aria-label="Shorter lead">−</button><button id="trimLeadPlus" class="linkbtn" aria-label="Longer lead">+</button>
         <span class="lbl">Tail <b id="trimTail">2s</b></span><button id="trimTailMinus" class="linkbtn" aria-label="Shorter tail">−</button><button id="trimTailPlus" class="linkbtn" aria-label="Longer tail">+</button>
@@ -151,8 +160,30 @@
     <p id="frameWarn" class="recnote" role="status" hidden></p>
     <p id="frameTip" class="hint"></p>
     <p id="frameFree" class="hint"></p>
+    <div class="field"><span id="frameCalState" class="hint">Court lines not marked</span><button id="frameCal" class="linkbtn">Mark court lines</button></div>
     <div class="duo"><button id="frameCancel" class="btn ghost">Cancel</button><button id="frameStart" class="btn primary">Start recording</button></div>
   </div>
+</dialog>
+<dialog id="calib" aria-label="Mark the court">
+  <div class="stack">
+    <h2>Mark the court</h2>
+    <p id="calPrompt" class="hint" role="status"></p>
+    <div id="calStage" class="calstage"><video id="calVideo" muted playsinline></video><svg id="calPoly" class="calpoly" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><div id="calHandles" class="calhandles"></div><canvas id="calMag" class="calmag" width="96" height="96" hidden></canvas></div>
+    <div class="field"><label for="calKind">Lines</label><select id="calKind"><option value="doubles">Doubles (outer lines)</option><option value="singles">Singles sidelines</option></select></div>
+    <p class="hint">Do not move the phone or tripod after marking: the lines only match while the camera stays exactly where it was. If it gets nudged, mark the court again.</p>
+    <div class="duo"><button id="calReset" class="btn ghost">Start over</button><button id="calCancel" class="btn ghost">Cancel</button></div>
+    <button id="calSave" class="btn primary" disabled>Save court</button>
+  </div>
+</dialog>
+<dialog id="review" class="review" aria-label="Review line">
+  <div class="revhead"><b id="revTitle">Review line</b><button id="revClose" class="linkbtn">Close</button></div>
+  <div id="revStage" class="revstage"><div id="revWrap" class="revwrap"><video id="revVideo" muted playsinline></video></div></div>
+  <div id="revBar" class="revbar" aria-label="Position in clip"><i id="revFill"></i><b id="revTick" hidden></b></div>
+  <div id="revInfo" class="revinfo" role="status"></div>
+  <div class="revrow"><button id="rBack1" aria-label="Back one second">−1s</button><button id="rFrameBack" aria-label="Back one frame">‹ Frame</button><button id="rPlay" aria-label="Play">▶</button><button id="rFrameFwd" aria-label="Forward one frame">Frame ›</button><button id="rFwd1" aria-label="Forward one second">+1s</button></div>
+  <div class="revrow"><button id="rSpeed" aria-label="Playback speed">0.5×</button><button id="rZoomOut" aria-label="Zoom out">−</button><span id="rZoomLbl" class="revzoom">1×</span><button id="rZoomIn" aria-label="Zoom in">+</button><button id="rLines" aria-pressed="true">Lines</button></div>
+  <div class="revrow"><button id="rMark">Mark bounce</button><button id="rSuggest" hidden>Suggest call</button><button id="rCourt">Edit court</button></div>
+  <p id="revVerdict" class="revverdict" role="status" hidden></p>
 </dialog>
 <dialog id="welcome" aria-label="Welcome guide">
   <div class="stack">
@@ -160,7 +191,7 @@
     <ol class="steps">
       <li id="stepInstall"><b>Add to Home Screen.</b> Tap the Share button in Safari, then Add to Home Screen. Open the app from its icon.</li>
       <li><b>Connect a speaker.</b> Turn the phone volume up. Settings has a Play sample button to test it.</li>
-      <li><b>Use the Apple Watch.</b> Start a match, then open Now Playing on the Watch. Previous scores Player 1, Next scores Player 2. Press Play/Pause once to hear the score, twice to undo.</li>
+      <li><b>Use the Apple Watch.</b> Start a match, then open Now Playing on the Watch. Previous scores Player 1, Next scores Player 2. Press Play/Pause once to star the last point's clip (or hear the score, see Settings), twice to undo.</li>
       <li><b>Mistakes.</b> Undo point and Edit score are on the match screen.</li>
     </ol>
     <button id="welcomeDone" class="btn primary">Got it</button>
