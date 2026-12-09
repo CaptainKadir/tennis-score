@@ -2,6 +2,7 @@ import { newMatch, scorePoint, undoPoint, editMatch, defaultSettings } from './e
 import { callFor, undoCallFor, repeatCallFor } from './calls.js';
 import { saveMatch, loadMatch, clearMatch, resumeKind } from './storage.js';
 import { displayModel } from './display.js';
+import { nowPlaying } from './nowplaying.js';
 import { startAudio, playClips, onStatus, setVoice } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
@@ -79,6 +80,17 @@ function render() {
   $('editScore').hidden = match.winner !== null;
   tickClock();
   updateRecUI();
+  updateNowPlaying();
+}
+
+// Live score as the Now Playing title (Apple Watch, lock screen). audio.js owns the controls; this only sets the text.
+let lastNowPlaying = '';
+function updateNowPlaying() {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined' || !match) return;
+  const r = nowPlaying(displayModel(match)), key = r.title + '|' + r.artist;
+  if (key === lastNowPlaying) return;
+  lastNowPlaying = key;
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title: r.title, artist: r.artist }); } catch (_) { /* unsupported */ }
 }
 
 function tickClock() {
@@ -145,7 +157,8 @@ function begin(m, fresh) {
   match = fresh ? { ...m, startedAt: Date.now() } : m;
   timeline = []; matchHasVideo = false; recNotice = ''; if (fresh) flag.clear();
   quiet(videos.listMeta().then(all => { matchHasVideo = all.some(x => x.matchKey === match.startedAt); updateRecUI(); }));
-  startAudio({ p1: () => point(0), p2: () => point(1), undo: headsetPress }); // must run inside the tap
+  // must run inside the tap. audio.js sets its static title once the loop starts, so re-apply the live score after.
+  Promise.resolve(startAudio({ p1: () => point(0), p2: () => point(1), undo: headsetPress })).then(() => { lastNowPlaying = ''; updateNowPlaying(); }, () => {});
   $('setup').hidden = true; $('match').hidden = false;
   lastPts = ['', ''];
   render();
