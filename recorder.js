@@ -1,4 +1,4 @@
-// Camera recorder (720p, ~1.8 Mbps ≈ 0.8 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Camera recorder (1080p, ~4.5 Mbps ≈ 2 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
 // Video only on purpose: no mic means the announcer is never captured and the iOS audio session is left alone.
 import { pickMime } from './recording-timeline.js';
 
@@ -22,7 +22,7 @@ export const MESSAGES = {
   failed: 'Could not start the camera',
 };
 
-const VIDEO = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false };
+const VIDEO = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false };
 const SLICE_MS = 1000;        // MediaRecorder timeslice
 const FLUSH_MS = 10_000;      // chunks are handed to the app (to persist) in ~10 s batches, so a page kill loses about that much
 
@@ -105,7 +105,7 @@ export function createRecorder(env = {}) {
       }
       previewing = false;
       mime = pickMime(MR);
-      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: 1_800_000 }) : new MR(stream); }
+      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 }) : new MR(stream); }
       catch (_) { release(); throw fail('failed'); }
       chunks = []; pending = []; bytes = 0; seq = 0; lastFlush = now(); id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       finished = new Promise(r => { onDoneResolve = r; });

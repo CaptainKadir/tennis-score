@@ -1,6 +1,6 @@
 {
-  "name": "Tennis Score",
-  "short_name": "Tennis",
+  "name": "Loxford Tennis Score",
+  "short_name": "Loxford Tennis",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0d1210",

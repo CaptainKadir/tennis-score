@@ -157,7 +157,7 @@ export function createClipViewer({ videos, toast, formatBytes }) {
         for (const [i, m] of done.entries()) { const b = await blobFor(m); if (b) exportFiles.push(new File([b], fileName(m, i), { type: b.type || m.mime })); }
       }
       if (!exportFiles.length) { toast('Video not found'); btn.textContent = 'Export video'; exportFiles = null; return; }
-      await shareFiles(exportFiles, `${st.title}. Video from Tennis Score.`);
+      await shareFiles(exportFiles, `${st.title}. Video from Loxford Tennis Score.`);
       btn.textContent = 'Export video'; exportFiles = null;
     } catch (e) {
       // The share sheet wants a fresh tap once loading took a while: keep the files and ask again.
