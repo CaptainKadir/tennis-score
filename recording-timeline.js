@@ -34,10 +34,12 @@ export function clipTime(ms) {
 
 // Safari records mp4 (H.264); Chrome/Firefox only do webm. '' lets the browser choose; null = no MediaRecorder.
 const MIMES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-export function pickMime(MR) {
+// With the mic on, the container must name an audio codec first (AAC in mp4, Opus in webm); the video-only list is the fallback.
+const AUDIO_MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+export function pickMime(MR, audio = false) {
   if (!MR) return null;
   if (typeof MR.isTypeSupported !== 'function') return '';
-  return MIMES.find(m => MR.isTypeSupported(m)) ?? '';
+  return (audio ? AUDIO_MIMES : MIMES).find(m => MR.isTypeSupported(m)) ?? '';
 }
 
 export function formatBytes(n) {

@@ -190,3 +190,5 @@ dialog.review[open] { display: flex; }
 .aiout .warn { color: var(--p2-text); font-weight: 600; }
 .aiout .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
 #aiKey { flex: 1; min-width: 0; max-width: 60%; min-height: 44px; font-size: 16px; text-align: right; }
+
+.nosound { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted, #8a8f98); border: 1px solid currentColor; white-space: nowrap; }

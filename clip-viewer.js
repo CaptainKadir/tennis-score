@@ -81,6 +81,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
     $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
+    if (!meta.hasAudio) { const s = document.createElement('span'); s.className = 'nosound'; s.textContent = 'No sound'; s.title = 'Recorded without the microphone. Turn on Settings > Video > Record sound before recording.'; $('clipNow').append(' ', s); }
     $('trimLead').textContent = `${Math.round((clip.startMs - w.startMs) / 1000)}s`;
     $('trimTail').textContent = `${Math.round((w.endMs - clip.endMs) / 1000)}s`;
     const starred = stars(meta).has(clip.pid);
@@ -190,6 +191,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     try {
       const cut = await cutMp4(blobSource(st.blob), w.startMs, w.endMs);
       if (!cut) return (clipFile = whole('Could not cut this clip: sharing the whole recording'));
+      if (meta.hasAudio && !cut.audioFragments) return (clipFile = whole('Could not keep the sound in this cut: sharing the whole recording'));
       const blob = new Blob(cut.parts, { type: 'video/mp4' });
       const dur = await probe(blob);
       if (!dur || dur < cut.durationMs * 0.5) return (clipFile = whole('The cut clip would not play: sharing the whole recording'));

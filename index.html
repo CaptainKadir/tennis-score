@@ -95,7 +95,7 @@
     <div class="field"><label for="aiKey">Gemini key</label><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste key"></div>
     <div class="field"><label for="aiModel">Model</label><select id="aiModel"></select></div>
     <div class="field"><span id="aiStatus" class="hint"></span><button id="aiRemove" class="linkbtn del">Remove key</button></div>
-    <p class="hint"><b>Footage is uploaded to Google.</b> When you tap Analyse on a clip, that point's video (no sound) is sent to Google's Gemini service with your key, and nothing is sent otherwise. Free keys may let Google use uploads to improve its products; paid keys generally do not. The key stays on this phone only: it is not in backups, exports or shared text. Analysis only gives suggestions. It never changes the score and is never spoken.</p></div>
+    <p class="hint"><b>Footage is uploaded to Google.</b> When you tap Analyse on a clip, that point's video (with its sound, if you recorded with Record sound on) is sent to Google's Gemini service with your key, and nothing is sent otherwise. Free keys may let Google use uploads to improve its products; paid keys generally do not. The key stays on this phone only: it is not in backups, exports or shared text. Analysis only gives suggestions. It never changes the score and is never spoken.</p></div>
   <div class="card"><h2>Help</h2><div class="field"><label for="showWelcome">First-run guide</label><button id="showWelcome" class="linkbtn">Open</button></div>
     <div class="field"><span class="lbl">App version</span><span id="appVersion" class="hint">…</span></div></div>
   <div class="card"><h2>Audio tips</h2>
@@ -104,6 +104,8 @@
     <div class="field"><label for="vOrient">Orientation</label><select id="vOrient"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
     <div class="field"><label for="vLens">Lens</label><select id="vLens"><option value="wide">Wide</option><option value="ultra">Ultra wide 0.5×</option></select></div>
     <div class="field"><label for="vFps">Frame rate</label><select id="vFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></div>
+    <div class="field"><label for="vSound">Record sound</label><select id="vSound"><option value="false">Off</option><option value="true">On</option></select></div>
+    <p class="hint">Records the microphone with the video so clips have sound. Turning it on can make the announcer quieter or switch it to the phone speaker, especially on Bluetooth speakers. Try it before a match.</p>
     <p id="vHint" class="hint"></p>
     <div class="field"><label for="vSuggest">Experimental line suggestion</label><select id="vSuggest"><option value="false">Off</option><option value="true">On</option></select></div>
     <p class="hint">Off by default. When on, Review line gets a "Suggest call" button that guesses In or Out from the saved clip. It is only a suggestion and can be wrong. It is never spoken and never changes the score.</p>
@@ -111,7 +113,7 @@
     <div class="field"><span class="lbl">Free space</span><span id="videoFree" class="hint">…</span></div>
     <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
     <div class="field"><label for="deleteVideos">Everything</label><button id="deleteVideos" class="linkbtn del">Delete all videos</button></div>
-    <p class="hint">Record from the match screen. Video only, no sound. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
+    <p class="hint">Record from the match screen. Sound is off unless you turn on Record sound. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
   <div class="card"><h2>Backup</h2>
     <div class="field"><span class="lbl">Match history</span><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>

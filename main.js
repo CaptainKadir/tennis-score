@@ -284,7 +284,7 @@ function updateRecUI() {
 // Settings > Video: applies to the next recording, so the controls are locked while one is running.
 function paintVideoSettings() {
   const v = prefs.video, lock = recorder.active;
-  for (const [id, val] of [['vOrient', v.orientation], ['vLens', v.lens], ['vFps', String(v.fps)]]) { $(id).value = val; $(id).disabled = lock; }
+  for (const [id, val] of [['vOrient', v.orientation], ['vLens', v.lens], ['vFps', String(v.fps)], ['vSound', String(v.sound)]]) { $(id).value = val; $(id).disabled = lock; }
   const gb = gbPerHour(bitrateFor(v.fps)).toFixed(1).replace('.0', '');
   $('vHint').textContent = `${lock ? 'Locked while recording: stop the recording to change these. ' : 'Changes apply to the next recording. '}About ${gb} GB per hour.${v.fps === 60 ? ` ${fpsHint(60)}.` : ''}`;
   $('recPreview').classList.toggle('portrait', (recorder.info ? recorder.info.height > recorder.info.width : v.orientation === 'portrait'));
@@ -295,6 +295,7 @@ $('vLens').onchange = () => setVideoPref('lens', $('vLens').value);
 $('vSuggest').value = String(prefs.lineSuggest);
 $('vSuggest').onchange = () => { prefs = { ...prefs, lineSuggest: $('vSuggest').value === 'true' }; savePrefs(localStorage, prefs); };
 $('vFps').onchange = () => setVideoPref('fps', Number($('vFps').value));
+$('vSound').onchange = () => setVideoPref('sound', $('vSound').value === 'true');
 $('reviewBtn').onclick = () => { if (match) openDetail(null, true); };
 setInterval(() => { if (recorder.active) updateRecUI(); }, 1000);
 recorder.on('change', on => {
@@ -354,10 +355,10 @@ async function beginRecording() {
   try { await recorder.start(); }
   catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
   matchHasVideo = true; recNotice = '';
-  const note = [recorder.info?.lensNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
+  const note = [recorder.info?.lensNotice, recorder.info?.micNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
   const id = recorder.id, matchKey = match.startedAt;
   flag.set(matchKey);
-  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
+  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, hasAudio: recorder.hasAudio, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
   navigator.storage?.persist?.().catch?.(() => {});
   updateRecUI();
   const st = await storageNow(); if (st.level === 'low') toast(`Low storage: ${freeText(st)}`);

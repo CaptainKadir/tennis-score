@@ -1,5 +1,5 @@
 // Pure rules for the Video settings: what to ask the camera for, how fast it records, what we actually got.
-export const DEFAULT_VIDEO = { orientation: 'portrait', lens: 'wide', fps: 30 };
+export const DEFAULT_VIDEO = { orientation: 'portrait', lens: 'wide', fps: 30, sound: false };
 
 export function normalizeVideo(v) {
   const o = v && typeof v === 'object' ? v : {};
@@ -7,8 +7,12 @@ export function normalizeVideo(v) {
     orientation: ['portrait', 'landscape'].includes(o.orientation) ? o.orientation : DEFAULT_VIDEO.orientation,
     lens: ['wide', 'ultra'].includes(o.lens) ? o.lens : DEFAULT_VIDEO.lens,
     fps: o.fps === 60 ? 60 : 30,
+    sound: o.sound === true,
   };
 }
+
+// Audio is AAC at 128 kbps (about 58 MB/hour on top of the video).
+export const AUDIO_BITRATE = 128_000;
 
 // ~4.5 Mbps at 30 fps (≈2 GB/hour), ~9 Mbps at 60 fps (≈4 GB/hour).
 export const bitrateFor = fps => (fps === 60 ? 9_000_000 : 4_500_000);
@@ -21,11 +25,21 @@ export function thresholds(bps = 4_500_000) {
   return { refuse: 150e6 * k, stop: 60e6 * k, low: 1e9 * k };
 }
 
-export function buildConstraints(cfg, deviceId) {
+// Microphone constraints for ball hits: voice processing (echo cancellation, noise suppression, auto gain) would
+// flatten or gate short sharp sounds, so all three are off. `supported` is getSupportedConstraints(); when it is
+// given only the names it lists are sent (an unknown constraint is ignored by most browsers but can throw in others).
+export function audioConstraints(supported) {
+  const names = ['echoCancellation', 'noiseSuppression', 'autoGainControl'];
+  if (!supported || typeof supported !== 'object') return Object.fromEntries(names.map(n => [n, false]));
+  const ok = names.filter(n => supported[n]);
+  return ok.length ? Object.fromEntries(ok.map(n => [n, false])) : true;
+}
+
+export function buildConstraints(cfg, deviceId, supported) {
   const portrait = cfg.orientation === 'portrait';
   const video = { width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 }, frameRate: { ideal: cfg.fps } };
   if (deviceId) video.deviceId = { exact: deviceId }; else video.facingMode = { ideal: 'environment' };
-  return { video, audio: false };
+  return { video, audio: cfg.sound === true ? audioConstraints(supported) : false };
 }
 
 // enumerateDevices() entry for the back ultra wide camera. Labels are empty until camera permission is granted.

@@ -1,7 +1,9 @@
-// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video only) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
-// Video only on purpose: no mic means the announcer is never captured and the iOS audio session is left alone.
+// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video; plus the mic when Settings > Video > Record sound is on) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Video only by default: no mic means the announcer is never captured and the iOS audio session is left alone.
+// With cfg.sound on the mic is opened too (echo cancellation, noise suppression and auto gain off); if it is refused
+// the recording carries on without sound and info.micNotice says so.
 import { pickMime } from './recording-timeline.js';
-import { DEFAULT_VIDEO, normalizeVideo, buildConstraints, pickUltraWide, assess, bitrateFor, thresholds } from './video-config.js';
+import { DEFAULT_VIDEO, AUDIO_BITRATE, normalizeVideo, buildConstraints, pickUltraWide, assess, bitrateFor, thresholds } from './video-config.js';
 
 // Free-space limits (stop mid-recording / refuse to start) come from thresholds(bitrate): 60 MB / 150 MB at 4.5 Mbps, doubled at 9 Mbps.
 const START_TIMEOUT = 6000;   // a camera that never delivers frames must not leave the UI stuck on "recording"
@@ -70,12 +72,22 @@ export function createRecorder(env = {}) {
   }
 
   const gum = c => nav.mediaDevices.getUserMedia(c);
+  const hasMic = s => !!s?.getAudioTracks?.().some(t => t.readyState !== 'ended');
+  let micNotice = '';
+  // Open camera (and mic when asked). A refused or missing mic must never block recording: retry with video only.
+  async function open(deviceId) {
+    const supported = nav.mediaDevices.getSupportedConstraints?.();
+    const c = buildConstraints(cfg, deviceId, supported);
+    if (!c.audio) return gum(c);
+    try { return await gum(c); }
+    catch (_) { micNotice = 'Microphone not available, recording without sound'; return gum({ ...c, audio: false }); }
+  }
   // Open the camera for the current settings. Ultra wide needs camera permission before enumerateDevices() shows
   // labels, so: open the default back camera, look for the ultra wide, and reopen with its deviceId if found.
   async function acquire() {
     const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
-    let s, lensNotice = '';
-    try { s = await gum(buildConstraints(cfg)); } catch (e) { throw fail(errorCode(e)); }
+    let s, lensNotice = ''; micNotice = '';
+    try { s = await open(); } catch (e) { throw fail(errorCode(e)); }
     if (cfg.lens === 'ultra') {
       let devices = []; try { devices = await nav.mediaDevices.enumerateDevices(); } catch (_) { /* no labels */ }
       const u = pickUltraWide(devices);
@@ -83,10 +95,10 @@ export function createRecorder(env = {}) {
       if (!u) lensNotice = 'Ultra wide not available, using Wide';
       else if (u.deviceId !== cur) {
         s.getTracks().forEach(t => t.stop());
-        try { s = await gum(buildConstraints(cfg, u.deviceId)); }
+        try { s = await open(u.deviceId); }
         catch (_) {
           lensNotice = 'Ultra wide could not start, using Wide';
-          try { s = await gum(buildConstraints(cfg)); } catch (e) { throw fail(errorCode(e)); }
+          try { s = await open(); } catch (e) { throw fail(errorCode(e)); }
         }
       }
     }
@@ -94,7 +106,8 @@ export function createRecorder(env = {}) {
     if (cfg.fps === 60 && (track?.getSettings?.().frameRate ?? 60) < 58) {
       try { await track.applyConstraints({ frameRate: { exact: 60 } }); } catch (_) { /* stays at what the camera gave */ }
     }
-    info = { ...assess(cfg, track?.getSettings?.() ?? {}), lensNotice };
+    if (cfg.sound && !hasMic(s) && !micNotice) micNotice = 'Microphone not available, recording without sound';
+    info = { ...assess(cfg, track?.getSettings?.() ?? {}), lensNotice, micNotice: cfg.sound ? micNotice : '' };
     return s;
   }
   const limits = () => thresholds(bitrateFor(cfg.fps));
@@ -108,6 +121,8 @@ export function createRecorder(env = {}) {
     get active() { return !!mr; },
     get stream() { return stream; },
     get mime() { return mime; },
+    // True when the live stream carries a microphone track: what the recording actually contains.
+    get hasAudio() { return hasMic(stream); },
     get previewing() { return previewing; },
     // Applies to the next recording (or preview). What was actually obtained is in `info` after preview()/start().
     configure(v) { cfg = normalizeVideo(v); },
@@ -137,8 +152,10 @@ export function createRecorder(env = {}) {
       if ((await freeBytes()) < limits().refuse) throw fail('lowstorage');
       if (!stream) stream = await acquire();
       previewing = false;
-      mime = pickMime(MR);
-      try { mr = mime ? new MR(stream, { mimeType: mime, videoBitsPerSecond: bitrateFor(info?.fps ?? cfg.fps) }) : new MR(stream); }
+      const audio = hasMic(stream);
+      mime = pickMime(MR, audio);
+      const opts = { videoBitsPerSecond: bitrateFor(info?.fps ?? cfg.fps) }; if (audio) opts.audioBitsPerSecond = AUDIO_BITRATE;
+      try { mr = mime ? new MR(stream, { mimeType: mime, ...opts }) : new MR(stream); }
       catch (_) { release(); throw fail('failed'); }
       chunks = []; pending = []; bytes = 0; seq = 0; lastFlush = now(); id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       finished = new Promise(r => { onDoneResolve = r; });
