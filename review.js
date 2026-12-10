@@ -161,7 +161,7 @@ export function openReview(opts) {
     showVerdict(''); opts.onClose?.();
   });
   $('revTitle').textContent = `Review line · ${opts.title}`;
-  video.src = url; video.onerror = () => { toast('Could not play this video'); close(); };
+  video.muted = true; video.src = url; video.onerror = () => { toast('Could not play this video'); close(); };
   video.onloadedmetadata = () => {
     ovl = createOverlay(video); ovl.setCourt(court); paintMarker();
     seekTo(Math.max(0, (bounce ? bounce.t : win.startMs / 1000))); paintSpeed(); paintPlay(); applyT(); paintInfo();

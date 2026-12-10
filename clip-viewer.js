@@ -54,7 +54,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
         const blob = await blobFor(meta);
         if (!blob) { toast('Video not found'); return; }
         st = { ...st, url: URL.createObjectURL(blob), rec: meta.id, blob };
-        player.src = st.url; player.hidden = false;
+        player.muted = true; player.src = st.url; player.hidden = false;
         await new Promise((res, rej) => { player.onloadedmetadata = res; player.onerror = () => rej(new Error('decode')); });
         player.classList.toggle('portrait', player.videoHeight > player.videoWidth);
         ovl.layout();
@@ -65,6 +65,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       const w = playWindow(clip, dur, meta.trims?.[clip.pid]);
       if (prevKey !== `${meta.id}|${clip.pid}` || !trailFor(meta, clip.pid, w)) trailReset();
       else if (trail.on) paintTrail();
+      player.muted = true; // in-app viewing is silent; the saved or shared file keeps its sound (it is cut from the blob, not the element)
       player.playbackRate = SPEEDS[st.speed];
       player.ontimeupdate = () => { if (player.currentTime >= w.endMs / 1000 - 0.05) { player.pause(); player.ontimeupdate = null; } };
       player.currentTime = w.startMs / 1000;
@@ -81,7 +82,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
     $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
-    if (!meta.hasAudio) { const s = document.createElement('span'); s.className = 'nosound'; s.textContent = 'No sound'; s.title = 'Recorded without the microphone. Turn on Settings > Video > Record sound before recording.'; $('clipNow').append(' ', s); }
+    if (!meta.hasAudio) { const s = document.createElement('span'); s.className = 'nosound'; s.textContent = 'No sound (recorded without the microphone)'; $('clipNow').append(' ', s); }
     $('trimLead').textContent = `${Math.round((clip.startMs - w.startMs) / 1000)}s`;
     $('trimTail').textContent = `${Math.round((w.endMs - clip.endMs) / 1000)}s`;
     const starred = stars(meta).has(clip.pid);

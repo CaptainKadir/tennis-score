@@ -28,8 +28,9 @@ input { background: transparent; color: var(--text); border: 1px solid var(--lin
 .card { background: var(--card); border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); }
 .field { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); gap: 12px; }
 .field:first-of-type { border-top: 0; }
+.field:has(> select) { padding-block: 4px; } /* the select is 44px tall: keep rows near their old height */
 .field label, .field .lbl { font-size: 17px; }
-select { appearance: none; -webkit-appearance: none; background-color: transparent; color: var(--accent-text); font-size: 17px; border: 0; text-align: right; padding: 4px 0; max-width: 72%; text-overflow: ellipsis; direction: rtl; padding-right: 16px;
+select { min-height: 44px; appearance: none; -webkit-appearance: none; background-color: transparent; color: var(--accent-text); font-size: 17px; border: 0; text-align: right; padding: 4px 0; max-width: 72%; text-overflow: ellipsis; direction: rtl; padding-right: 16px;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: calc(100% - 7px) 55%, calc(100% - 2px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
 select option { direction: ltr; color: #000; }
@@ -191,4 +192,4 @@ dialog.review[open] { display: flex; }
 .aiout .btn { min-height: 44px; font-size: 15px; padding: 0 8px; }
 #aiKey { flex: 1; min-width: 0; max-width: 60%; min-height: 44px; font-size: 16px; text-align: right; }
 
-.nosound { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted, #8a8f98); border: 1px solid currentColor; white-space: nowrap; }
+.nosound { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted, #8a8f98); border: 1px solid currentColor; display: inline-block; }

@@ -1,6 +1,6 @@
-// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video; plus the mic when Settings > Video > Record sound is on) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
-// Video only by default: no mic means the announcer is never captured and the iOS audio session is left alone.
-// With cfg.sound on the mic is opened too (echo cancellation, noise suppression and auto gain off); if it is refused
+// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video + mic) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Sound is always recorded (clips play muted in the app, with sound when saved or shared).
+// The mic is always opened too (echo cancellation, noise suppression and auto gain off); if it is refused
 // the recording carries on without sound and info.micNotice says so.
 import { pickMime } from './recording-timeline.js';
 import { DEFAULT_VIDEO, AUDIO_BITRATE, normalizeVideo, buildConstraints, pickUltraWide, assess, bitrateFor, thresholds } from './video-config.js';
@@ -106,8 +106,8 @@ export function createRecorder(env = {}) {
     if (cfg.fps === 60 && (track?.getSettings?.().frameRate ?? 60) < 58) {
       try { await track.applyConstraints({ frameRate: { exact: 60 } }); } catch (_) { /* stays at what the camera gave */ }
     }
-    if (cfg.sound && !hasMic(s) && !micNotice) micNotice = 'Microphone not available, recording without sound';
-    info = { ...assess(cfg, track?.getSettings?.() ?? {}), lensNotice, micNotice: cfg.sound ? micNotice : '' };
+    if (!hasMic(s) && !micNotice) micNotice = 'Microphone not available, recording without sound';
+    info = { ...assess(cfg, track?.getSettings?.() ?? {}), lensNotice, micNotice };
     return s;
   }
   const limits = () => thresholds(bitrateFor(cfg.fps));

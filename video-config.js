@@ -1,5 +1,5 @@
 // Pure rules for the Video settings: what to ask the camera for, how fast it records, what we actually got.
-export const DEFAULT_VIDEO = { orientation: 'portrait', lens: 'wide', fps: 30, sound: false };
+export const DEFAULT_VIDEO = { orientation: 'portrait', lens: 'wide', fps: 30 };
 
 export function normalizeVideo(v) {
   const o = v && typeof v === 'object' ? v : {};
@@ -7,7 +7,6 @@ export function normalizeVideo(v) {
     orientation: ['portrait', 'landscape'].includes(o.orientation) ? o.orientation : DEFAULT_VIDEO.orientation,
     lens: ['wide', 'ultra'].includes(o.lens) ? o.lens : DEFAULT_VIDEO.lens,
     fps: o.fps === 60 ? 60 : 30,
-    sound: o.sound === true,
   };
 }
 
@@ -39,7 +38,7 @@ export function buildConstraints(cfg, deviceId, supported) {
   const portrait = cfg.orientation === 'portrait';
   const video = { width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 }, frameRate: { ideal: cfg.fps } };
   if (deviceId) video.deviceId = { exact: deviceId }; else video.facingMode = { ideal: 'environment' };
-  return { video, audio: cfg.sound === true ? audioConstraints(supported) : false };
+  return { video, audio: audioConstraints(supported) };
 }
 
 // enumerateDevices() entry for the back ultra wide camera. Labels are empty until camera permission is granted.

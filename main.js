@@ -284,7 +284,7 @@ function updateRecUI() {
 // Settings > Video: applies to the next recording, so the controls are locked while one is running.
 function paintVideoSettings() {
   const v = prefs.video, lock = recorder.active;
-  for (const [id, val] of [['vOrient', v.orientation], ['vLens', v.lens], ['vFps', String(v.fps)], ['vSound', String(v.sound)]]) { $(id).value = val; $(id).disabled = lock; }
+  for (const [id, val] of [['vOrient', v.orientation], ['vLens', v.lens], ['vFps', String(v.fps)]]) { $(id).value = val; $(id).disabled = lock; }
   const gb = gbPerHour(bitrateFor(v.fps)).toFixed(1).replace('.0', '');
   $('vHint').textContent = `${lock ? 'Locked while recording: stop the recording to change these. ' : 'Changes apply to the next recording. '}About ${gb} GB per hour.${v.fps === 60 ? ` ${fpsHint(60)}.` : ''}`;
   $('recPreview').classList.toggle('portrait', (recorder.info ? recorder.info.height > recorder.info.width : v.orientation === 'portrait'));
@@ -295,7 +295,6 @@ $('vLens').onchange = () => setVideoPref('lens', $('vLens').value);
 $('vSuggest').value = String(prefs.lineSuggest);
 $('vSuggest').onchange = () => { prefs = { ...prefs, lineSuggest: $('vSuggest').value === 'true' }; savePrefs(localStorage, prefs); };
 $('vFps').onchange = () => setVideoPref('fps', Number($('vFps').value));
-$('vSound').onchange = () => setVideoPref('sound', $('vSound').value === 'true');
 $('reviewBtn').onclick = () => { if (match) openDetail(null, true); };
 setInterval(() => { if (recorder.active) updateRecUI(); }, 1000);
 recorder.on('change', on => {
@@ -543,7 +542,7 @@ async function refreshVideoSize() {
   try {
     const all = await videos.listMeta();
     $('videoSize').textContent = all.length ? `${formatBytes(all.reduce((s, x) => s + (x.size || 0), 0))} · ${all.length} recording${all.length === 1 ? '' : 's'}` : 'None';
-    $('deleteVideos').hidden = !all.length; $('deleteOldest').hidden = !all.length;
+    for (const id of ['deleteVideos', 'deleteOldest']) { $(id).hidden = !all.length; $(id).closest('.field').hidden = !all.length; } // no label left behind without its button
   } catch (_) { $('videoSize').textContent = 'Unavailable'; }
   const st = await storageNow();
   $('videoFree').textContent = st.free == null ? 'Unknown' : `${formatBytes(st.free)} of ${formatBytes(st.quota)}`;
