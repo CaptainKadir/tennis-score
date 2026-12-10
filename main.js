@@ -24,6 +24,8 @@ import { pointTags } from './tags.js';
 import { storageStatus, oldestPlan } from './video-policy.js';
 import { bitrateFor, gbPerHour, fpsHint } from './video-config.js';
 import { createClipViewer } from './clip-viewer.js';
+import { createCameraOnly } from './camera-only.js';
+import { metaBytes } from './angles.js';
 import { calibFor, makeCalib } from './calibration.js';
 import { makeCourt } from './court-homography.js';
 import { createOverlay } from './court-ui.js';
@@ -240,6 +242,10 @@ $('resume').hidden = kind !== 'resume';
 $('reopen').hidden = kind !== 'reopen';
 $('resume').onclick = () => { begin(saved, false); offerRecordingResume(); };
 $('reopen').onclick = () => begin(saved, false);
+// Camera only: this phone is the second angle. Its own recorder (the match recorder's handlers assume a running match).
+const camOnly = createCameraOnly({ recorder: createRecorder(), videos, getVideo: () => prefs.video, toast, formatBytes });
+$('camOnlyBtn').hidden = !camOnly.supported();
+$('camOnlyBtn').onclick = () => camOnly.open();
 
 $('p1').onclick = () => point(0);
 $('p2').onclick = () => point(1);
@@ -357,7 +363,7 @@ async function beginRecording() {
   const note = [recorder.info?.lensNotice, recorder.info?.micNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
   const id = recorder.id, matchKey = match.startedAt;
   flag.set(matchKey);
-  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, hasAudio: recorder.hasAudio, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
+  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, hasAudio: recorder.hasAudio, startedAt: recorder.startedAt, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
   navigator.storage?.persist?.().catch?.(() => {});
   updateRecUI();
   const st = await storageNow(); if (st.level === 'low') toast(`Low storage: ${freeText(st)}`);
@@ -526,7 +532,7 @@ function openDetail(e, live = false) {
 $('dClose').onclick = () => $('detail').close();
 
 // ---------- clips (viewer lives in clip-viewer.js) ----------
-const viewer = createClipViewer({ videos, toast, formatBytes, settings: { ai: () => ({ ...prefs.ai, key: loadAiKey(localStorage) }), lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
+const viewer = createClipViewer({ videos, toast, formatBytes, onStorageChanged: () => refreshVideoSize(), settings: { ai: () => ({ ...prefs.ai, key: loadAiKey(localStorage) }), lineSuggest: () => prefs.lineSuggest, lens: () => prefs.video.lens, remember: c => { prefs = { ...prefs, calib: c }; savePrefs(localStorage, prefs); } } });
 $('detail').addEventListener('close', () => viewer.release());
 // Clips of the running match: saved parts plus a snapshot of the one still recording.
 // The snapshot flushes the pending chunk with requestData() and does not stop or alter the capture.
@@ -541,7 +547,7 @@ async function liveMetas() {
 async function refreshVideoSize() {
   try {
     const all = await videos.listMeta();
-    $('videoSize').textContent = all.length ? `${formatBytes(all.reduce((s, x) => s + (x.size || 0), 0))} · ${all.length} recording${all.length === 1 ? '' : 's'}` : 'None';
+    $('videoSize').textContent = all.length ? `${formatBytes(all.reduce((s, x) => s + metaBytes(x), 0))} · ${all.length} recording${all.length === 1 ? '' : 's'}` : 'None';
     for (const id of ['deleteVideos', 'deleteOldest']) { $(id).hidden = !all.length; $(id).closest('.field').hidden = !all.length; } // no label left behind without its button
   } catch (_) { $('videoSize').textContent = 'Unavailable'; }
   const st = await storageNow();
@@ -550,7 +556,7 @@ async function refreshVideoSize() {
 }
 $('deleteOldest').onclick = async () => {
   const all = await videos.listMeta();
-  const total = all.reduce((s, x) => s + (x.size || 0), 0);
+  const total = all.reduce((s, x) => s + metaBytes(x), 0);
   const plan = oldestPlan(all, Math.max(1, Math.min(500e6, total / 2)), match && match.winner === null ? match.startedAt : null);
   if (!plan.ids.length) { toast('Nothing old enough to delete'); return; }
   if (!confirm(`Delete the ${plan.ids.length} oldest recording${plan.ids.length === 1 ? '' : 's'} (${formatBytes(plan.bytes)})? Scores stay.`)) return;

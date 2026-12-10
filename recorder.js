@@ -31,6 +31,7 @@ export function createRecorder(env = {}) {
   const nav = env.navigator ?? globalThis.navigator;
   const MR = env.MediaRecorder ?? globalThis.MediaRecorder;
   const now = env.now ?? (() => performance.now());
+  const wallNow = env.wallNow ?? (() => Date.now()); // epoch ms, for startedAt
   const doc = env.document ?? globalThis.document;
   const every = env.setInterval ?? globalThis.setInterval;
   const stopEvery = env.clearInterval ?? globalThis.clearInterval;
@@ -38,7 +39,7 @@ export function createRecorder(env = {}) {
   const stopLater = env.clearTimeout ?? globalThis.clearTimeout;
   const listeners = { change: [], interrupt: [], chunk: [] };
   const win = env.window ?? globalThis.window;
-  let seq = 0, previewing = false, pending = [], lastFlush = 0;
+  let startedAt = 0, seq = 0, previewing = false, pending = [], lastFlush = 0;
   function flush() {
     if (!pending.length) return;
     const blob = new Blob(pending, { type: mime });
@@ -139,6 +140,8 @@ export function createRecorder(env = {}) {
       previewing = true; return stream;
     },
     discardPreview() { if (previewing && !mr) { stream?.getTracks().forEach(t => t.stop()); stream = null; previewing = false; } },
+    // Epoch ms (Date.now) of the moment recording began, the same instant as elapsedMs() = 0. 0 before the first start.
+    get startedAt() { return startedAt; },
     get id() { return id; },
     get bytes() { return bytes; },
     elapsedMs: () => (mr ? Math.max(0, now() - t0) : 0),
@@ -179,7 +182,7 @@ export function createRecorder(env = {}) {
         ]);
       } catch (_) { stopLater(wait); const m = mr; release(); try { if (m.state !== 'inactive') { m.onstop = null; m.stop(); } } catch (__) { /* gone */ } throw fail('failed'); }
       stopLater(wait);
-      t0 = now();
+      t0 = now(); startedAt = wallNow(); // same instant: the video's time 0 is this wall-clock time
       await lock();
       doc?.addEventListener?.('visibilitychange', onVisible);
       win?.addEventListener?.('pagehide', onHide);

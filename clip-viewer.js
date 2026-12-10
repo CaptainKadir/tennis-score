@@ -13,19 +13,23 @@ import { scanClip } from './ball-scan.js';
 import { traceFromScan, packTrack } from './ball-trail.js';
 import { createTrailLayer } from './ball-trail-ui.js';
 import { isDone } from './video-store.js';
+import { angleOf, angleWindow, stepNudge, withNudge, withBase, resetNudge, fmtOffset, metaBytes, HOW } from './angles.js';
+import { inspectFile, describeAngle, checkSpace, clapIn, AngleError, looksLikeVideo } from './angle-import.js';
 import { analyseClip, AiError, aiErrorMessage, compareWinner, trimFromSuggestion, fitsInline, MAX_INLINE_BYTES } from './ai-assist.js';
 
 const $ = id => document.getElementById(id);
 const SPEEDS = [1, 0.5];
 const FILTERS = [['all', 'All'], ['starred', '★ Starred'], ['bp', 'Break points']];
 
-export function createClipViewer({ videos, toast, formatBytes, settings = {} }) {
+export function createClipViewer({ videos, toast, formatBytes, settings = {}, onStorageChanged }) {
   const player = $('clipPlayer');
+  const player2 = $('clipPlayer2'); // second angle (only ever loaded when the recording has one)
   const ovl = createOverlay(player);
   const trailLayer = createTrailLayer(player);
   let trail = { on: false, ctl: null }; // experimental ball trail: off per clip until asked, one scan at a time
   ovl.setVisible(false); // watching clips: no court lines by default; the 'Court lines' button turns them on, Review line shows them
-  let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0 };
+  let st = { metas: [], filter: 'all', cur: null, url: null, rec: null, live: false, names: ['', ''], title: '', historyId: null, load: null, speed: 0, mode: 'near', farKey: null, farUrl: null, farBlob: null, run: null, mainRef: 0, alignOpen: false };
+  let ovlWanted = false, clapPending = null;
   let exportFiles = null;
   let aiUndo = null, aiBusy = false; // aiUndo: {rec, pid, prev} the trim before 'Trim to suggested'
   let needTap = false, clipFile = null; // {key, file} prepared single-point file, kept so a second tap can share it inside a fresh gesture
@@ -34,7 +38,16 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
   const visible = () => st.metas.flatMap(meta =>
     filterClips(clipsFor(meta.entries, meta.id, meta.durationMs), st.filter, stars(meta)).map(clip => ({ meta, clip })));
 
+  function unloadFar() {
+    player2.pause(); player2.removeAttribute('src'); player2.load(); player2.hidden = true; player2.ontimeupdate = null;
+    if (st.farUrl) URL.revokeObjectURL(st.farUrl);
+    st.farUrl = null; st.farKey = null; st.farBlob = null; st.run = null; st.alignOpen = false; clapPending = null;
+    player.onplay = player.onpause = player.onseeked = null;
+    $('playerWrap').classList.remove('both', 'one', 'pv');
+    for (const id of ['angleBar', 'angleNote', 'angleAlign', 'angleAdd']) $(id).hidden = true;
+  }
   function release() {
+    unloadFar();
     player.pause(); player.removeAttribute('src'); player.load(); player.hidden = true; player.ontimeupdate = null;
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
@@ -57,6 +70,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
         player.muted = true; player.src = st.url; player.hidden = false;
         await new Promise((res, rej) => { player.onloadedmetadata = res; player.onerror = () => rej(new Error('decode')); });
         player.classList.toggle('portrait', player.videoHeight > player.videoWidth);
+        $('playerWrap').classList.toggle('pv', player.videoHeight > player.videoWidth);
         ovl.layout();
       }
       const prevKey = st.cur ? `${st.cur.meta.id}|${st.cur.clip.pid}` : '';
@@ -67,9 +81,13 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       else if (trail.on) paintTrail();
       player.muted = true; // in-app viewing is silent; the saved or shared file keeps its sound (it is cut from the blob, not the element)
       player.playbackRate = SPEEDS[st.speed];
-      player.ontimeupdate = () => { if (player.currentTime >= w.endMs / 1000 - 0.05) { player.pause(); player.ontimeupdate = null; } };
-      player.currentTime = w.startMs / 1000;
-      await player.play().catch(() => {}); // controls stay visible if the browser wants a tap
+      const angle = angleOf(meta), mode = angle ? st.mode : 'near';
+      if (mode === 'near') {
+        if (st.run) stopFar();
+        player.ontimeupdate = () => { if (player.currentTime >= w.endMs / 1000 - 0.05) { player.pause(); player.ontimeupdate = null; } };
+        player.currentTime = w.startMs / 1000;
+        await player.play().catch(() => {}); // controls stay visible if the browser wants a tap
+      } else await playAngles(meta, angle, mode, w);
       paintNow(w);
       for (const b of $('clipList').querySelectorAll('button[data-pid]')) b.classList.toggle('on', b.dataset.pid === clip.pid && b.dataset.rec === meta.id);
     } catch (_) { toast('Could not play this video'); }
@@ -80,9 +98,10 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     $('clipNow').hidden = $('clipTools').hidden = false;
     $('clipTrim').hidden = false; $('cShare').hidden = false; $('clipLine').hidden = false; $('clipTrail').hidden = false;
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
-    $('cShare').textContent = needTap ? 'Tap again to save' : 'Save clip';
+    const farSel = !!angleOf(meta) && st.mode === 'far';
+    $('cShare').textContent = needTap ? 'Tap again to save' : farSel ? 'Save Far clip' : 'Save clip';
     $('clipNow').textContent = `${clip.n}. ${clip.label}`;
-    if (!meta.hasAudio) { const s = document.createElement('span'); s.className = 'nosound'; s.textContent = 'No sound (recorded without the microphone)'; $('clipNow').append(' ', s); }
+    if (!(farSel ? angleOf(meta).hasAudio : meta.hasAudio)) { const s = document.createElement('span'); s.className = 'nosound'; s.textContent = 'No sound (recorded without the microphone)'; $('clipNow').append(' ', s); }
     $('trimLead').textContent = `${Math.round((clip.startMs - w.startMs) / 1000)}s`;
     $('trimTail').textContent = `${Math.round((w.endMs - clip.endMs) / 1000)}s`;
     const starred = stars(meta).has(clip.pid);
@@ -92,6 +111,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
     paintAi();
     const idx = visible().findIndex(x => x.clip.pid === clip.pid && x.meta.id === meta.id);
     $('cPrev').disabled = idx <= 0; $('cNext').disabled = idx < 0 || idx >= visible().length - 1;
+    paintAngles();
   }
 
   function step(d) {
@@ -119,11 +139,12 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       }
     });
     if (!list.children.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = st.filter === 'all' ? 'No clips yet. Record, then score points.' : 'No clips match this filter.'; list.append(p); }
-    const total = metas.reduce((s, x) => s + x.size, 0), n = metas.reduce((s, x) => s + x.entries.length, 0);
+    const total = metas.reduce((s, x) => s + metaBytes(x), 0), n = metas.reduce((s, x) => s + x.entries.length, 0);
     $('clipSize').textContent = st.live ? `${n} point${n === 1 ? '' : 's'} so far. Refresh for new ones.` : `${formatBytes(total)} on this phone. Not included in Backup.`;
     $('cExport').hidden = st.live || !doneMetas.length;
     $('cExport').textContent = 'Export video';
     exportFiles = null;
+    paintAngles();
   }
 
   function renderFilters() {
@@ -180,23 +201,29 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
   // loads, and fall back to the whole recording (with a toast saying so) if it cannot be cut or does not decode.
   async function prepareClip() {
     const { meta, clip } = st.cur, i = st.metas.indexOf(meta), part = st.metas.length > 1 ? i + 1 : 0;
-    const w = playWindow(clip, meta.durationMs, meta.trims?.[clip.pid]);
-    const key = `${meta.id}|${clip.pid}|${w.startMs}|${w.endMs}`;
+    const angle = angleOf(meta), far = !!angle && st.mode === 'far';
+    const nearW = playWindow(clip, meta.durationMs, meta.trims?.[clip.pid]);
+    // Far: the same point cut from the second angle's own blob, in its own time (the near window shifted by the offset).
+    const w = far ? angleWindow(nearW, angle.offsetMs, farDur(angle)) : nearW;
+    if (!w) throw Object.assign(new Error('no footage'), { nofootage: true });
+    const blob0 = far ? st.farBlob : st.blob, hasAudio = far ? angle.hasAudio : meta.hasAudio;
+    const key = `${meta.id}|${clip.pid}|${w.startMs}|${w.endMs}${far ? `|far|${angle.offsetMs}` : ''}`;
     if (clipFile?.key === key) return clipFile;
-    const type = st.blob.type || meta.mime || '';
+    const type = blob0.type || (far ? angle.mime : meta.mime) || '';
+    const sfx = n => far ? n.replace(/(\.\w+)$/, '-far$1') : n;
     const whole = (why) => {
       if (why) toast(why);
-      return { key, text: clipShareText(clip, st.title, { whole: true }), file: new File([st.blob], fileName(meta, i), { type }) };
+      return { key, text: clipShareText(clip, st.title, { whole: true }), file: new File([blob0], sfx(fileName(meta, i)), { type }) };
     };
-    if (!type.includes('mp4')) return (clipFile = whole(type.includes('webm') ? 'This browser records WebM, which cannot be cut: sharing the whole recording' : ''));
+    if (!type.includes('mp4') && !(far && type.includes('quicktime'))) return (clipFile = whole(type.includes('webm') ? 'This browser records WebM, which cannot be cut: sharing the whole recording' : ''));
     try {
-      const cut = await cutMp4(blobSource(st.blob), w.startMs, w.endMs);
+      const cut = await cutMp4(blobSource(blob0), w.startMs, w.endMs);
       if (!cut) return (clipFile = whole('Could not cut this clip: sharing the whole recording'));
-      if (meta.hasAudio && !cut.audioFragments) return (clipFile = whole('Could not keep the sound in this cut: sharing the whole recording'));
+      if (hasAudio && !cut.audioFragments) return (clipFile = whole('Could not keep the sound in this cut: sharing the whole recording'));
       const blob = new Blob(cut.parts, { type: 'video/mp4' });
       const dur = await probe(blob);
       if (!dur || dur < cut.durationMs * 0.5) return (clipFile = whole('The cut clip would not play: sharing the whole recording'));
-      return (clipFile = { key, text: clipShareText(clip, st.title, { whole: false, offsetMs: cut.offsetMs }), file: new File([blob], clipFileName(st.names, clip.n, 'mp4', part), { type: 'video/mp4' }) });
+      return (clipFile = { key, text: clipShareText(clip, st.title, { whole: false, offsetMs: cut.offsetMs }), file: new File([blob], sfx(clipFileName(st.names, clip.n, 'mp4', part)), { type: 'video/mp4' }) });
     } catch (_) { return (clipFile = whole('Could not cut this clip: sharing the whole recording')); }
   }
   async function shareClip() {
@@ -210,6 +237,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       needTap = false; btn.textContent = 'Save clip';
     } catch (e) {
       btn.disabled = false;
+      if (e?.nofootage) { btn.textContent = 'Save Far clip'; toast('Second angle has no footage for this point'); return; }
       // The share sheet wants a fresh tap once preparing took a while: the file is kept, so the next tap shares at once.
       if (clipFile) { needTap = true; btn.textContent = 'Tap again to save'; } else { btn.textContent = 'Save clip'; toast('Could not save the clip'); }
     }
@@ -231,6 +259,190 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       if (exportFiles?.length) btn.textContent = 'Tap again to share'; else btn.textContent = 'Export video';
       if (!exportFiles?.length) toast('Could not export the video');
     }
+  }
+
+  // ---- second angle (everything here is inert unless the recording has meta.angles) ----
+  const farOn = () => !!st.cur && !!angleOf(st.cur.meta) && st.mode !== 'near';
+  const farDur = a => (a.durationMs > 0 ? a.durationMs : Number.isFinite(player2.duration) ? player2.duration * 1000 : null);
+  function stopFar() {
+    player2.pause(); player2.hidden = true; player2.ontimeupdate = null;
+    player.onplay = player.onpause = player.onseeked = null; st.run = null;
+    $('playerWrap').classList.remove('both', 'one'); player.hidden = false;
+    ovl.setVisible(ovlWanted);
+  }
+  async function loadFar(meta, angle) {
+    const key = `${meta.id}~${angle.id}`;
+    if (st.farKey === key && st.farUrl) return true;
+    player2.pause(); if (st.farUrl) URL.revokeObjectURL(st.farUrl); st.farUrl = st.farKey = st.farBlob = null;
+    const blob = await videos.getAngleBlob(meta.id, angle.id); if (!blob) return false;
+    st.farBlob = blob; st.farUrl = URL.createObjectURL(blob); st.farKey = key;
+    player2.src = st.farUrl; // muted comes from the element in index.html, like the near player
+    try { await new Promise((res, rej) => { player2.onloadedmetadata = res; player2.onerror = () => rej(new Error('decode')); }); }
+    catch (_) { URL.revokeObjectURL(st.farUrl); st.farUrl = st.farKey = st.farBlob = null; return false; }
+    player2.classList.toggle('portrait', player2.videoHeight > player2.videoWidth);
+    return true;
+  }
+  // Which parts of the two-video stage show, and the one-line notes. Near-only tools are hidden while Far is on screen.
+  function applyLayout() {
+    const r = st.run, far = r?.mode === 'far', both = r?.mode === 'both';
+    player.hidden = far || !st.rec; player2.hidden = !(r && r.fw && (far || both));
+    player2.controls = far;
+    $('playerWrap').classList.toggle('both', both); $('playerWrap').classList.toggle('one', both && !r.fw);
+    ovl.setVisible(r ? false : ovlWanted);
+    const notes = [];
+    if (r) notes.push('Court lines, ball trail, AI and Review line work on the Near angle only.');
+    if (r && !r.fw) notes.push('Second angle has no footage for this point.');
+    $('angleNote').hidden = !notes.length; $('angleNote').textContent = notes.join(' ');
+    for (const id of ['clipLine', 'clipTrail', 'clipAi']) if (r) $(id).hidden = true;
+  }
+  // The far video follows the near one (master): same play state and speed, re-seeked when it drifts more than 0.3 s.
+  function syncFar() {
+    const r = st.run; if (!r || r.mode !== 'both' || !r.fw) return;
+    const dur = farDur(r.angle), t = player.currentTime * 1000 - r.angle.offsetMs;
+    if (t < 0 || (dur != null && t > dur)) { // outside the far footage: hold on its first or last frame, never a stale frame of another moment
+      if (!player2.paused) player2.pause();
+      const edge = t < 0 ? 0 : dur / 1000; if (Math.abs(player2.currentTime - edge) > 0.05) player2.currentTime = edge;
+      return;
+    }
+    if (Math.abs(player2.currentTime * 1000 - t) > (player.paused ? 40 : 300)) player2.currentTime = t / 1000;
+    player2.playbackRate = player.playbackRate;
+    if (!player.paused && player2.paused) player2.play().catch(() => {});
+    else if (player.paused && !player2.paused) player2.pause();
+  }
+  async function playAngles(meta, angle, mode, w) {
+    if (!(await loadFar(meta, angle))) { st.mode = 'near'; toast('Could not play the second angle'); stopFar(); paintAngles(); player.currentTime = w.startMs / 1000; await player.play().catch(() => {}); return; }
+    trailReset();
+    const run = st.run = { w, angle, mode, fw: angleWindow(w, angle.offsetMs, farDur(angle)) };
+    const rate = SPEEDS[st.speed]; player.playbackRate = player2.playbackRate = rate;
+    player.onplay = player.onpause = player.onseeked = syncFar;
+    if (mode === 'both') {
+      player.ontimeupdate = () => { if (player.currentTime >= w.endMs / 1000 - 0.05) { player.pause(); player.ontimeupdate = null; } syncFar(); };
+      player2.ontimeupdate = null;
+      player.currentTime = w.startMs / 1000;
+      applyLayout();
+      await player.play().catch(() => {}); syncFar();
+    } else {
+      player.pause(); player.ontimeupdate = null; player.onplay = player.onpause = player.onseeked = null;
+      st.mainRef = w.startMs;
+      applyLayout();
+      if (!run.fw) return;
+      player2.ontimeupdate = () => {
+        st.mainRef = player2.currentTime * 1000 + run.angle.offsetMs;
+        if (run.fw && player2.currentTime >= run.fw.endMs / 1000 - 0.05) { player2.pause(); player2.ontimeupdate = null; }
+      };
+      player2.currentTime = run.fw.startMs / 1000;
+      await player2.play().catch(() => {});
+    }
+  }
+  // The offset changed (slider, buttons, clap): the far video jumps so the same main moment shows with the new offset.
+  function retarget() {
+    const r = st.run; if (!r) return;
+    r.fw = angleWindow(r.w, r.angle.offsetMs, farDur(r.angle));
+    if (r.mode === 'both') { applyLayout(); syncFar(); return; }
+    applyLayout(); if (!r.fw) { player2.pause(); return; }
+    const dur = farDur(r.angle), t = Math.max(0, Math.min(dur ?? Infinity, st.mainRef - r.angle.offsetMs));
+    player2.currentTime = t / 1000;
+    player2.ontimeupdate = () => { st.mainRef = player2.currentTime * 1000 + r.angle.offsetMs; if (r.fw && player2.currentTime >= r.fw.endMs / 1000 - 0.05) { player2.pause(); player2.ontimeupdate = null; } };
+  }
+  function setMode(mode) { if (st.mode === mode) return; st.mode = mode; clipFile = null; needTap = false; if (st.cur) play(st.cur); else paintAngles(); }
+
+  // The angle of the recording on screen, or of the first part when no clip has been opened yet.
+  const targetMeta = () => st.cur?.meta ?? st.metas.find(isDone);
+  function paintAngles() {
+    const meta = targetMeta(), a = meta && angleOf(meta);
+    const anyAngle = st.metas.some(m => angleOf(m));
+    $('angleBar').hidden = !anyAngle;
+    $('angleAdd').hidden = st.live || !st.metas.some(isDone);
+    $('aAdd').textContent = a ? 'Replace second angle' : 'Add second angle';
+    $('aAddHint').hidden = !!a;
+    if (!anyAngle) { $('angleAlign').hidden = true; return; }
+    const seg = $('angleSeg'); seg.replaceChildren();
+    for (const [id, label] of [['near', 'Near'], ['far', 'Far'], ['both', 'Both']]) {
+      const b = document.createElement('button'); b.className = 'chipbtn' + (st.mode === id ? ' on' : ''); b.textContent = label; b.setAttribute('aria-pressed', String(st.mode === id));
+      b.onclick = () => setMode(id); seg.append(b);
+    }
+    $('aAlignBtn').hidden = !a; $('aAlignBtn').setAttribute('aria-expanded', String(st.alignOpen && !!a));
+    $('angleAlign').hidden = !(st.alignOpen && a);
+    if (a) paintAlign(a);
+    if (st.run) for (const id of ['clipLine', 'clipTrail', 'clipAi']) $(id).hidden = true; // Far/Both: the near-only tools stay off
+  }
+  function paintAlign(a) {
+    $('aOffset').textContent = fmtOffset(a.offsetMs);
+    const sl = $('aSlider'); sl.min = (a.baseMs - 30000) / 1000; sl.max = (a.baseMs + 30000) / 1000; sl.value = a.offsetMs / 1000;
+    $('aStatus').textContent = HOW[a.how ?? 'none'] ?? HOW.none;
+    $('aReset').disabled = a.nudgeMs === 0;
+  }
+  async function changeAngle(next, persist = true) {
+    const meta = targetMeta(); if (!meta) return;
+    meta.angles = meta.angles.map(x => x.id === next.id ? next : x);
+    if (st.run && st.run.angle.id === next.id) { st.run.angle = next; retarget(); }
+    paintAlign(next);
+    if (persist) { try { await videos.patchAngle(meta.id, next.id, { baseMs: next.baseMs, nudgeMs: next.nudgeMs, offsetMs: next.offsetMs, how: next.how }); } catch (_) { toast('Could not save that change'); } }
+  }
+  const curAngle = () => { const m = targetMeta(); return m && angleOf(m); };
+  function nudge(deltaMs) { const a = curAngle(); if (a) { clipFile = null; changeAngle(stepNudge(a, deltaMs)); } }
+
+  async function importAngle(file) {
+    const meta = targetMeta(); if (!meta || !file) return;
+    const btn = $('aAdd'), old = angleOf(meta);
+    if (old && !confirm('Replace the second angle of this recording?')) return;
+    btn.disabled = true; btn.textContent = 'Importing…';
+    try {
+      await checkSpace(file.size);
+      const info = await inspectFile(file);
+      const angle = describeAngle(file, info, meta, `a${Date.now().toString(36)}`);
+      if (old) { try { await videos.removeAngle(meta.id, old.id); } catch (_) { /* replaced below */ } }
+      try { await videos.addAngle(meta.id, angle, file); }
+      catch (e) { throw new AngleError('nospace', e?.name === 'QuotaExceededError' ? 'Not enough free storage for that video.' : 'Could not store that video.'); }
+      meta.angles = [angle];
+      unloadFarKeepUi(); st.mode = 'both'; st.alignOpen = true; clipFile = null; needTap = false;
+      toast(angle.how ? 'Second angle added' : 'Second angle added, not aligned yet');
+      onStorageChanged?.();
+      const first = st.cur && st.cur.meta === meta ? st.cur : visible().find(x => x.meta === meta);
+      if (first) await play(first); else paintAngles();
+      $('angleAlign').scrollIntoView?.({ block: 'nearest' });
+    } catch (e) { toast(e instanceof AngleError ? e.message : 'Could not add that video'); }
+    finally { btn.disabled = false; paintAngles(); $('aFile').value = ''; }
+  }
+  function unloadFarKeepUi() { player2.pause(); if (st.farUrl) URL.revokeObjectURL(st.farUrl); st.farUrl = st.farKey = st.farBlob = null; st.run = null; clapPending = null; $('aClapOut').hidden = true; }
+  async function removeAngle() {
+    const meta = targetMeta(), a = meta && angleOf(meta); if (!a) return;
+    if (!confirm('Remove the second angle from this recording? The main video and score stay.')) return;
+    try { await videos.removeAngle(meta.id, a.id); } catch (_) { toast('Could not remove it'); return; }
+    meta.angles = []; unloadFarKeepUi(); st.mode = 'near'; st.alignOpen = false; clipFile = null; needTap = false;
+    onStorageChanged?.(); toast('Second angle removed');
+    if (st.cur) await play(st.cur); else paintAngles();
+  }
+
+  async function syncByClap() {
+    const meta = targetMeta(), a = meta && angleOf(meta); if (!meta || !a) return;
+    const btn = $('aClap'); btn.disabled = true; btn.textContent = 'Listening…'; $('aClapOut').hidden = true; clapPending = null;
+    const say = t => { $('aClapText').textContent = t; $('aClapOut').hidden = false; $('aClapUse').hidden = $('aClapKeep').hidden = true; };
+    const clock = ms => clipTime(ms) + '.' + String(Math.floor(ms % 1000 / 100));
+    try {
+      const nearBlob = meta.blob ?? await videos.getBlob(meta.id), farBlob = await videos.getAngleBlob(meta.id, a.id);
+      if (!nearBlob || !farBlob) throw new AngleError('decode', 'Video not found');
+      if (meta.hasAudio === false) { say('The Near video has no sound, so it cannot be synced by clap. Keeping the current alignment.'); return; }
+      if (a.hasAudio === false) { say('The Far video has no sound, so it cannot be synced by clap. Keeping the current alignment.'); return; }
+      const near = await clapIn(nearBlob).catch(e => { if (e instanceof AngleError) throw Object.assign(e, { side: 'Near' }); throw e; });
+      if (!near) { say('No clear clap found in the first minute of the Near video. Keeping the current alignment.'); return; }
+      // With a start-time estimate, only look near where the clap should be in Far (ball hits are sharp too); otherwise the whole minute.
+      const guess = a.how ? { aroundMs: near.tMs - a.baseMs, radiusMs: 3000 } : {};
+      const far = await clapIn(farBlob, {}, guess).catch(e => { if (e instanceof AngleError) throw Object.assign(e, { side: 'Far' }); throw e; });
+      if (!far) { say(`No clear clap found in the Far video${a.how ? ' near where the start times say it should be' : ' in its first minute'}, or it has no sound. Keeping the current alignment.`); return; }
+      const offset = Math.round(near.tMs - far.tMs);
+      clapPending = offset;
+      const diff = Math.abs(offset - a.offsetMs);
+      $('aClapText').textContent = `Clap at ${clock(near.tMs)} in Near and ${clock(far.tMs)} in Far gives ${fmtOffset(offset)} (now ${fmtOffset(a.offsetMs)}${diff >= 100 ? `, ${(diff / 1000).toFixed(1)} s apart` : ''}).${a.how ? '' : ' No start time to cross-check, so make sure both heard the same clap.'}`;
+      $('aClapOut').hidden = false; $('aClapUse').hidden = $('aClapKeep').hidden = false;
+    } catch (e) { say(`${e.side ? `${e.side}: ` : ''}${e instanceof AngleError ? e.message : 'Could not read the sound.'} Keeping the current alignment.`); }
+    finally { btn.disabled = false; btn.textContent = 'Sync by clap'; }
+  }
+  function useClap(accept) {
+    $('aClapOut').hidden = true;
+    const a = curAngle(), off = clapPending; clapPending = null;
+    if (!accept || !a || off == null) return;
+    clipFile = null; changeAngle(withBase(a, off, 'clap')); toast('Aligned by clap');
   }
 
   // ---- court lines + line review ----
@@ -385,13 +597,22 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
   $('cAnalyse').onclick = analyse; $('aiTrim').onclick = applyAiTrim; $('aiUndo').onclick = undoAiTrim;
   $('cTrail').onclick = toggleTrail;
   $('cReview').onclick = review; $('cCalib').onclick = () => editCourt();
-  $('cOverlay').onclick = () => { ovl.setVisible(!ovl.visible); $('cOverlay').setAttribute('aria-pressed', String(ovl.visible)); };
+  $('cOverlay').onclick = () => { ovlWanted = !ovl.visible; ovl.setVisible(ovlWanted); $('cOverlay').setAttribute('aria-pressed', String(ovl.visible)); };
   $('cPrev').onclick = () => step(-1); $('cNext').onclick = () => step(1);
-  $('cSpeed').onclick = () => { st.speed = (st.speed + 1) % SPEEDS.length; player.playbackRate = SPEEDS[st.speed]; $('cSpeed').textContent = `${SPEEDS[st.speed]}×`; };
+  $('cSpeed').onclick = () => { st.speed = (st.speed + 1) % SPEEDS.length; player.playbackRate = player2.playbackRate = SPEEDS[st.speed]; $('cSpeed').textContent = `${SPEEDS[st.speed]}×`; };
   $('cStar').onclick = toggleStar;
   $('trimLeadMinus').onclick = () => trim('lead', -1000); $('trimLeadPlus').onclick = () => trim('lead', 1000);
   $('trimTailMinus').onclick = () => trim('tail', -1000); $('trimTailPlus').onclick = () => trim('tail', 1000);
   $('cShare').onclick = shareClip; $('cExport').onclick = exportAll;
+  $('aAdd').onclick = () => $('aFile').click();
+  $('aFile').onchange = () => importAngle($('aFile').files[0]);
+  $('aAlignBtn').onclick = () => { st.alignOpen = !st.alignOpen; paintAngles(); };
+  $('aMinus').onclick = () => nudge(-100); $('aPlus').onclick = () => nudge(100);
+  $('aReset').onclick = () => { const a = curAngle(); if (a) { clipFile = null; changeAngle(resetNudge(a)); } };
+  $('aSlider').oninput = () => { const a = curAngle(); if (a) changeAngle(withNudge(a, Math.round($('aSlider').value * 1000) - a.baseMs), false); };
+  $('aSlider').onchange = () => { const a = curAngle(); if (a) { clipFile = null; changeAngle(a); } };
+  $('aClap').onclick = syncByClap; $('aClapUse').onclick = () => useClap(true); $('aClapKeep').onclick = () => useClap(false);
+  $('aRemove').onclick = removeAngle;
   let sx = 0, sy = 0;
   const wrap = $('playerWrap');
   wrap.addEventListener('touchstart', e => { sx = e.changedTouches[0].clientX; sy = e.changedTouches[0].clientY; }, { passive: true });
@@ -418,7 +639,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {} }) 
       const b = $('dDelVideo');
       if (live) { b.textContent = 'Refresh'; b.onclick = () => this.show({ load, live, names, title, historyId, onDeleted }); }
       else {
-        const total = metas.reduce((s, x) => s + x.size, 0);
+        const total = metas.reduce((s, x) => s + metaBytes(x), 0);
         b.textContent = 'Delete video';
         b.onclick = async () => {
           if (!confirm(`Delete the video of this match (${formatBytes(total)})? The score stays.`)) return;

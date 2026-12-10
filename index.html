@@ -33,6 +33,7 @@
     <button id="start" class="btn primary">Start match</button>
     <button id="resume" class="btn ghost" hidden>Resume saved match</button>
     <button id="reopen" class="btn ghost" hidden>Reopen finished match to undo</button>
+    <button id="camOnlyBtn" class="btn ghost" hidden>Camera only (second phone)</button>
     <p class="hint">Apple Watch: open Now Playing. Previous scores Player 1, Next scores Player 2. Play/Pause once stars the last point's clip (or repeats the score, see Settings), twice undoes. Tap the clock to pause it.</p>
   </div>
 
@@ -111,7 +112,7 @@
     <div class="field"><span class="lbl">Free space</span><span id="videoFree" class="hint">…</span></div>
     <div class="field"><label for="deleteOldest">Free up space</label><button id="deleteOldest" class="linkbtn del">Delete oldest</button></div>
     <div class="field"><label for="deleteVideos">Everything</label><button id="deleteVideos" class="linkbtn del">Delete all videos</button></div>
-    <p class="hint">Record from the match screen. Clips record the microphone: they play silently in the app and have sound when you save or share them. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
+    <p class="hint">Record from the match screen. For a second angle, record the whole match on another phone with Camera only (Play tab) and add it to the match in History. Clips record the microphone: they play silently in the app and have sound when you save or share them. Each point becomes a clip you can replay from History. Videos stay on this phone and are not included in backups.</p></div>
   <div class="card"><h2>Backup</h2>
     <div class="field"><span class="lbl">Match history</span><span><button id="exportHistory" class="linkbtn">Export</button> <button id="importHistory" class="linkbtn">Import</button></span></div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>
@@ -133,7 +134,19 @@
     <div id="dClips" class="stack" hidden>
       <h2>Clips</h2>
       <div id="clipFilters" class="chips" role="group" aria-label="Filter clips"></div>
-      <div id="playerWrap"><video id="clipPlayer" controls playsinline hidden aria-label="Point clip"></video></div>
+      <div id="angleBar" class="anglebar" hidden><div id="angleSeg" class="chips" role="group" aria-label="Camera angle"></div><button id="aAlignBtn" class="chipbtn" aria-expanded="false" aria-controls="angleAlign">Align</button></div>
+      <div id="playerWrap"><video id="clipPlayer" controls playsinline hidden aria-label="Point clip"></video><video id="clipPlayer2" muted playsinline hidden aria-label="Second angle"></video></div>
+      <p id="angleNote" class="hint" role="status" hidden></p>
+      <div id="angleAlign" class="alignbox" hidden>
+        <div class="field"><span class="lbl">Far offset</span><b id="aOffset">0.0 s</b></div>
+        <input id="aSlider" type="range" min="-30" max="30" step="0.1" value="0" aria-label="Fine tune the second angle in seconds">
+        <div class="arow"><button id="aMinus" class="btn ghost" aria-label="0.1 seconds less">−0.1</button><button id="aPlus" class="btn ghost" aria-label="0.1 seconds more">+0.1</button><button id="aReset" class="btn ghost">Reset</button></div>
+        <p class="hint">Pause on a moment you can match, such as serve contact or a bounce, and move the slider until Far shows the same moment as Near. If Far shows a later moment than Near, press +. It applies to every clip of this match.</p>
+        <p id="aStatus" class="hint" role="status"></p>
+        <button id="aClap" class="btn ghost">Sync by clap</button>
+        <div id="aClapOut" class="stack" hidden><p id="aClapText" class="hint" role="status"></p><div class="duo"><button id="aClapUse" class="btn primary">Use clap</button><button id="aClapKeep" class="btn ghost">Keep current</button></div></div>
+        <button id="aRemove" class="linkbtn del">Remove second angle</button>
+      </div>
       <div id="clipNow" class="clipnow" hidden></div>
       <div id="clipTools" class="cliptools" hidden>
         <button id="cPrev" class="btn ghost" aria-label="Previous point">‹ Prev</button>
@@ -162,11 +175,31 @@
         <span class="lbl">Tail <b id="trimTail">2s</b></span><button id="trimTailMinus" class="linkbtn" aria-label="Shorter tail">−</button><button id="trimTailPlus" class="linkbtn" aria-label="Longer tail">+</button>
       </div>
       <div class="duo"><button id="cShare" class="btn ghost" hidden>Save clip</button><button id="cExport" class="btn ghost">Export video</button></div>
+      <div id="angleAdd" class="stack" hidden>
+        <button id="aAdd" class="btn ghost">Add second angle</button>
+        <input id="aFile" type="file" accept="video/*,.mp4,.m4v,.mov,.webm" hidden>
+        <p id="aAddHint" class="hint">Second phone: Play tab > Camera only, record the whole match, then AirDrop the file to this phone and Save to Files. Pick it here with Browse (Files), not from Photos: Photos drops the start time that lines the videos up.</p>
+      </div>
       <div id="clipList" class="stack clips"></div>
       <div class="field"><span id="clipSize" class="hint"></span><button id="dDelVideo" class="linkbtn del">Delete video</button></div>
     </div>
     <div id="dActions" class="duo"><button id="dShare" class="btn ghost">Share</button><button id="dDelete" class="btn ghost del">Delete</button></div>
     <button id="dClose" class="btn primary">Close</button>
+  </div>
+</dialog>
+<dialog id="camonly" aria-label="Camera only">
+  <div class="stack">
+    <h2>Camera only</h2>
+    <div class="framebox camframe"><video id="camPreview" muted playsinline aria-label="Camera preview"></video><span id="camTime" class="camtime" role="status"></span></div>
+    <p id="camNote" class="recnote" role="status" hidden></p>
+    <p id="camInfo" class="hint"></p>
+    <button id="camRec" class="btn primary">Record</button>
+    <div id="camSaved" class="stack" hidden>
+      <h2>Saved on this phone</h2>
+      <div id="camList" class="stack"></div>
+      <p class="hint">Share a recording to the main phone with AirDrop (choose Save to Files there). Keep the file name: it holds the start time.</p>
+    </div>
+    <button id="camClose" class="btn ghost">Close</button>
   </div>
 </dialog>
 <dialog id="frame" aria-label="Frame the court">

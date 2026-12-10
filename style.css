@@ -193,3 +193,29 @@ dialog.review[open] { display: flex; }
 #aiKey { flex: 1; min-width: 0; max-width: 60%; min-height: 44px; font-size: 16px; text-align: right; }
 
 .nosound { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted, #8a8f98); border: 1px solid currentColor; display: inline-block; }
+
+/* camera only (second phone) */
+.camframe { max-height: 46vh; } .camframe.portrait, .camframe:has(video.portrait) { aspect-ratio: 9 / 16; max-height: 46vh; width: auto; }
+.camtime { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; } .camtime:empty { display: none; }
+#camRec.stop { background: var(--danger); }
+.camrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.camrow .camwhen { flex: 1 1 100%; font-size: 14px; } .camrow .btn { flex: 1; min-height: 44px; padding: 8px; font-size: 15px; } .camrow .linkbtn { flex: none; }
+
+/* second angle */
+.anglebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.anglebar .chips { flex: 1; flex-wrap: nowrap; }
+#clipPlayer2 { display: block; width: 100%; max-height: 40vh; background: #000; border-radius: 12px; }
+#clipPlayer2.portrait { width: auto; max-width: 100%; max-height: 44vh; margin-inline: auto; }
+#playerWrap.both { display: flex; flex-direction: column; gap: 6px; }
+#playerWrap.both video { width: 100%; max-height: 22vh; object-fit: contain; margin: 0; }
+#playerWrap.both.pv { flex-direction: row; }
+#playerWrap.both.pv video { width: 50%; min-width: 0; max-width: 50%; max-height: 44vh; }
+#playerWrap.both.one video { width: 100%; max-width: 100%; }
+#playerWrap.both.pv.one video { width: auto; max-width: 100%; margin-inline: auto; }
+.alignbox { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.alignbox input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.alignbox .arow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.alignbox .btn { min-height: 44px; padding: 8px; font-size: 16px; }
+.alignbox .field { padding: 2px 0; border-top: 0; }
+.alignbox .hint { margin: 0; }
+#aOffset { font-variant-numeric: tabular-nums; }

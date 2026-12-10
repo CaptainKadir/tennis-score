@@ -1,7 +1,12 @@
 // IndexedDB store for match recordings. localStorage is far too small for video.
 // meta:   {id, matchKey, historyId, mime, durationMs, size, entries, stars, trims, status, createdAt}
 //         status 'recording' = chunks still being written (or the page died); undefined/'done' = finished blob.
+//         Optional, all backward compatible (old metas have none of them):
+//         cameraOnly:true + startedAt  a recording made in 'Camera only' mode (no match; startedAt = epoch ms when it began)
+//         startedAt                    epoch ms the recording began (older recordings: createdAt is used instead)
+//         angles:[{id,label,mime,size,durationMs,hasAudio,startMs,how,baseMs,nudgeMs,offsetMs}]  imported second angles
 // blobs:  finished video, one Blob per recording id (kept apart so listing metadata never loads video).
+//         A second angle's video is under `${recId}~${angleId}` (see angleKey).
 // chunks: `${id}|${seq}` -> Blob, written every ~10 s while recording so a killed page loses almost nothing.
 const DB = 'tennis-video-v1';
 const pad = n => String(n).padStart(6, '0');
@@ -24,6 +29,9 @@ const done = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.o
 const range = id => IDBKeyRange.bound(`${id}|`, `${id}|￿`);
 
 export const isDone = m => m.status !== 'recording';
+export const angleKey = (recId, angleId) => `${recId}~${angleId}`;
+// Every blobs-store key that belongs to a recording: the video and its angles.
+export const blobKeysOf = m => [m.id, ...(m.angles ?? []).map(a => angleKey(m.id, a.id))];
 
 export function createVideoStore(idb) {
   let dbp = null;
@@ -35,12 +43,12 @@ export function createVideoStore(idb) {
   }
   async function removeWhere(pred) {
     const d = await db();
-    const ids = (await listMeta()).filter(pred).map(m => m.id);
-    if (!ids.length) return 0;
+    const hit = (await listMeta()).filter(pred);
+    if (!hit.length) return 0;
     const tx = d.transaction(['meta', 'blobs', 'chunks'], 'readwrite');
-    for (const id of ids) { tx.objectStore('meta').delete(id); tx.objectStore('blobs').delete(id); tx.objectStore('chunks').delete(range(id)); }
+    for (const m of hit) { tx.objectStore('meta').delete(m.id); for (const k of blobKeysOf(m)) tx.objectStore('blobs').delete(k); tx.objectStore('chunks').delete(range(m.id)); }
     await done(tx);
-    return ids.length;
+    return hit.length;
   }
   const api = {
     listMeta,
@@ -99,6 +107,31 @@ export function createVideoStore(idb) {
       const s = tx.objectStore('meta');
       const m = await wrap(s.get(id));
       if (m) s.put({ ...m, ...fields });
+      await done(tx);
+    },
+    // Second angle: the video goes under its own blob key and its description into meta.angles (one transaction).
+    // An angle with the same id is replaced. Rejects when storage is full.
+    async addAngle(recId, angle, blob) {
+      const d = await db();
+      const tx = d.transaction(['meta', 'blobs'], 'readwrite');
+      const s = tx.objectStore('meta'), m = await wrap(s.get(recId));
+      if (!m) { tx.abort(); throw new Error('recording gone'); }
+      tx.objectStore('blobs').put(blob, angleKey(recId, angle.id));
+      s.put({ ...m, angles: [...(m.angles ?? []).filter(a => a.id !== angle.id), angle] });
+      await done(tx);
+    },
+    async getAngleBlob(recId, angleId) { const d = await db(); return wrap(d.transaction('blobs').objectStore('blobs').get(angleKey(recId, angleId))); },
+    async patchAngle(recId, angleId, fields) {
+      const d = await db();
+      const tx = d.transaction('meta', 'readwrite'), s = tx.objectStore('meta'), m = await wrap(s.get(recId));
+      if (m) s.put({ ...m, angles: (m.angles ?? []).map(a => a.id === angleId ? { ...a, ...fields } : a) });
+      await done(tx);
+    },
+    async removeAngle(recId, angleId) {
+      const d = await db();
+      const tx = d.transaction(['meta', 'blobs'], 'readwrite'), s = tx.objectStore('meta'), m = await wrap(s.get(recId));
+      if (m) s.put({ ...m, angles: (m.angles ?? []).filter(a => a.id !== angleId) });
+      tx.objectStore('blobs').delete(angleKey(recId, angleId));
       await done(tx);
     },
     async patchWhere(pred, fn) {

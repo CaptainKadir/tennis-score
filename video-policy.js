@@ -2,6 +2,7 @@
 import { clipTime } from './recording-timeline.js';
 
 import { thresholds } from './video-config.js';
+import { metaBytes } from './angles.js';
 export const REFUSE_BYTES = 150e6;
 
 // level: ok | low (< 1 GB or < 10% free) | critical (< 150 MB) | unknown. The byte limits are for 4.5 Mbps and
@@ -20,7 +21,7 @@ export function oldestPlan(metas, targetBytes, keepMatchKey) {
   for (const m of [...metas].sort((a, b) => a.createdAt - b.createdAt)) {
     if (bytes >= targetBytes) break;
     if (m.status === 'recording' || (keepMatchKey != null && m.matchKey === keepMatchKey)) continue;
-    ids.push(m.id); bytes += m.size;
+    ids.push(m.id); bytes += metaBytes(m);
   }
   return { ids, bytes };
 }
