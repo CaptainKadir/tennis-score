@@ -266,7 +266,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {}, on
   const farDur = a => (a.durationMs > 0 ? a.durationMs : Number.isFinite(player2.duration) ? player2.duration * 1000 : null);
   function stopFar() {
     player2.pause(); player2.hidden = true; player2.ontimeupdate = null;
-    player.onplay = player.onpause = player.onseeked = null; st.run = null;
+    player.onplay = player.onpause = player.onseeked = null; st.run = null; $('angleNote').hidden = true;
     $('playerWrap').classList.remove('both', 'one'); player.hidden = false;
     ovl.setVisible(ovlWanted);
   }
@@ -290,9 +290,9 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {}, on
     $('playerWrap').classList.toggle('both', both); $('playerWrap').classList.toggle('one', both && !r.fw);
     ovl.setVisible(r ? false : ovlWanted);
     const notes = [];
-    if (r) notes.push('Court lines, ball trail, AI and Review line work on the Near angle only.');
     if (r && !r.fw) notes.push('Second angle has no footage for this point.');
-    $('angleNote').hidden = !notes.length; $('angleNote').textContent = notes.join(' ');
+    if (r) notes.push('Court lines, ball trail, AI and Review line work on the Near angle only.');
+    $('angleNote').hidden = !notes.length; $('angleNote').textContent = notes.join('\n');
     for (const id of ['clipLine', 'clipTrail', 'clipAi']) if (r) $(id).hidden = true;
   }
   // The far video follows the near one (master): same play state and speed, re-seeked when it drifts more than 0.3 s.
