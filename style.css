@@ -220,3 +220,4 @@ dialog.review[open] { display: flex; }
 .alignbox .field { padding: 2px 0; border-top: 0; }
 .alignbox .hint { margin: 0; }
 #aOffset { font-variant-numeric: tabular-nums; }
+.capinfo { margin: 2px 4px 6px; font-variant-numeric: tabular-nums; } .capinfo.warn { color: var(--p2-text); font-weight: 600; }

@@ -55,7 +55,7 @@ export function assess(cfg, s = {}) {
   if (w && h) {
     const isPortrait = h > w;
     if (isPortrait !== portrait) warnings.push(`Got ${isPortrait ? 'portrait' : 'landscape'} video, not ${cfg.orientation}`);
-    else if (Math.min(w, h) < 1000) warnings.push(`Got ${w}×${h}, lower than 1080p`);
+    if (Math.min(w, h) < 1000) warnings.push(`Got ${w}×${h}, lower than 1080p`);
   }
   if (s.frameRate && fps < cfg.fps - 2) warnings.push(`Got ${fps} fps, not ${cfg.fps}`);
   return { text: w && h ? `${w}×${h} at ${fps} fps` : 'Unknown resolution', warnings, width: w ?? null, height: h ?? null, fps };

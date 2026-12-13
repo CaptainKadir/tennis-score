@@ -6,6 +6,8 @@ import { stampStart } from './mp4-time.js';
 import { cameraFileName, metaBytes } from './angles.js';
 import { clipTime } from './recording-timeline.js';
 import { MESSAGES } from './recorder.js';
+import { captureFields, captureWarning } from './capture-info.js';
+import { VERSION } from './version.js';
 
 const $ = id => document.getElementById(id);
 
@@ -74,9 +76,10 @@ export function createCameraOnly({ recorder, videos, getVideo, toast, formatByte
     const v = getVideo(), i = recorder.info, id = recorder.id;
     const orientation = i?.height ? (i.height > i.width ? 'portrait' : 'landscape') : v.orientation;
     $('camPreview').srcObject = recorder.stream; $('camPreview').play().catch(() => {});
-    queue(() => videos.create({ id, cameraOnly: true, matchKey: null, historyId: null, startedAt: recorder.startedAt, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: i?.fps ?? v.fps, hasAudio: recorder.hasAudio, video: { ...v, orientation }, status: 'recording', createdAt: Date.now() }));
+    queue(() => videos.create({ id, cameraOnly: true, matchKey: null, historyId: null, startedAt: recorder.startedAt, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: i?.fps ?? v.fps, ...(({ width, height, appVersion }) => ({ width, height, appVersion }))(captureFields(i, VERSION)), hasAudio: recorder.hasAudio, video: { ...v, orientation }, status: 'recording', createdAt: Date.now() }));
     navigator.storage?.persist?.().catch?.(() => {});
     const msg = [i?.lensNotice, i?.micNotice, ...(i?.warnings ?? [])].filter(Boolean).join('. '); if (msg) toast(msg);
+    note = captureWarning(captureFields(i, VERSION));
     paint();
   }
   async function end(notice = '') {

@@ -1,6 +1,7 @@
 // Point-by-point clip viewer: one <video> over the single recording, seek to each clip's padded window.
 // DOM ids live in index.html (#dClips and children). Recording metas come from the caller as
 // {id, entries, durationMs, size, stars, trims, createdAt, blob?}; `blob` is set for a live snapshot.
+import { captureLabel, captureWarning } from './capture-info.js';
 import { clipsFor, clipTime, playWindow, filterClips } from './recording-timeline.js';
 import { clipShareText, clipFileName } from './video-policy.js';
 import { cutMp4, blobSource } from './mp4-cut.js';
@@ -52,7 +53,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {}, on
     if (st.url) URL.revokeObjectURL(st.url);
     st = { ...st, url: null, rec: null, cur: null };
     exportFiles = null; clipFile = null; needTap = false; player.classList.remove('portrait');
-    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'cShare', 'clipLine', 'clipAi', 'clipTrail']) $(id).hidden = true;
+    for (const id of ['clipTools', 'clipTrim', 'clipNow', 'clipCap', 'cShare', 'clipLine', 'clipAi', 'clipTrail']) $(id).hidden = true;
     aiUndo = null;
     ovl.setCourt(null); trailReset();
   }
@@ -96,6 +97,7 @@ export function createClipViewer({ videos, toast, formatBytes, settings = {}, on
   function paintNow(w) {
     const { meta, clip } = st.cur;
     $('clipNow').hidden = $('clipTools').hidden = false;
+    { const cap = $('clipCap'), warn = captureWarning(meta); cap.hidden = false; cap.textContent = [captureLabel(meta), warn].filter(Boolean).join('. '); cap.classList.toggle('warn', !!warn); }
     $('clipTrim').hidden = false; $('cShare').hidden = false; $('clipLine').hidden = false; $('clipTrail').hidden = false;
     if (clipFile && !clipFile.key.startsWith(`${meta.id}|${clip.pid}|`)) clipFile = null, needTap = false;
     const farSel = !!angleOf(meta) && st.mode === 'far';

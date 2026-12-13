@@ -16,6 +16,7 @@ import { computeStats, detailModel } from './stats.js';
 import { bumpBackup, resetBackup, shouldRemind, loadBackup } from './backup.js';
 import { parseSets, pointsFromLabels, pointLabels, POINT_LABELS } from './editor.js';
 import { VERSION } from './version.js';
+import { captureFields, captureWarning } from './capture-info.js';
 import { createRecorder, MESSAGES } from './recorder.js';
 import { liveDetail } from './live.js';
 import { createVideoStore } from './video-store.js';
@@ -266,6 +267,7 @@ $('again').onclick = endMatch;
 $('share').onclick = () => { const e = loadHistory(localStorage).find(x => x.id === match.historyId); if (e) share(summaryText(e)); };
 // ---------- video recording ----------
 const REC_FLAG = 'tennis-recording-v1'; // match key while a recording is open; survives a killed page
+let lowResNote = '';                     // stays on screen while recording when the camera gave less than 1080p
 let recNotice = '';                      // visible state after an unexpected stop
 const flag = { set: k => { try { localStorage.setItem(REC_FLAG, String(k)); } catch (_) { /* private mode */ } }, get: () => { try { return localStorage.getItem(REC_FLAG); } catch (_) { return null; } }, clear: () => { try { localStorage.removeItem(REC_FLAG); } catch (_) { /* ignore */ } } };
 const queue = (fn, onErr) => { saving = saving.then(fn).catch(e => { onErr?.(e); }); return saving; };
@@ -282,7 +284,8 @@ function updateRecUI() {
   $('recLabel').textContent = recorder.active ? `Recording ${t} · Stop` : recNotice ? 'Record again' : 'Record video';
   $('recBtn').setAttribute('aria-label', recorder.active ? 'Stop recording video' : 'Record video of this match');
   $('recPreview').hidden = !recorder.active;
-  $('recNote').hidden = !recNotice || recorder.active; $('recNote').textContent = recNotice;
+  const recShown = recorder.active ? lowResNote : recNotice;
+  $('recNote').hidden = !recShown; $('recNote').textContent = recShown;
   $('reviewBtn').hidden = row.hidden || !(recorder.active || matchHasVideo);
   $('recBadge').hidden = !recorder.active; $('recBadge').textContent = t;
   paintVideoSettings();
@@ -317,7 +320,7 @@ const persistEntries = () => { const rec = recorder.id, es = timeline.filter(e =
 function stopAndSave(historyId = null, notice = '', keepFlag = false) {
   const matchKey = match.startedAt;
   const stopped = recorder.stop(); // stop now, not after earlier saves: iOS may suspend the page right after it goes to the background
-  recNotice = notice; if (!keepFlag) flag.clear();
+  recNotice = notice; lowResNote = ''; if (!keepFlag) flag.clear();
   updateRecUI();
   // Queue after the recorder has finished: its last chunk is queued by dataavailable first, so it lands before finalize.
   return stopped.then(out => queue(async () => {
@@ -360,10 +363,11 @@ async function beginRecording() {
   try { await recorder.start(); }
   catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
   matchHasVideo = true; recNotice = '';
+  const cap = captureFields(recorder.info, VERSION); lowResNote = captureWarning(cap);
   const note = [recorder.info?.lensNotice, recorder.info?.micNotice, ...(recorder.info?.warnings ?? [])].filter(Boolean).join('. '); if (note) toast(note);
   const id = recorder.id, matchKey = match.startedAt;
   flag.set(matchKey);
-  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, hasAudio: recorder.hasAudio, startedAt: recorder.startedAt, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
+  queue(() => videos.create({ id, matchKey, historyId: null, mime: recorder.mime, durationMs: 0, size: 0, entries: [], stars: [], trims: {}, bounces: {}, fps: recorder.info?.fps ?? prefs.video.fps, width: cap.width, height: cap.height, appVersion: cap.appVersion, hasAudio: recorder.hasAudio, startedAt: recorder.startedAt, video: { ...prefs.video, orientation: recOrientation() }, calib: pendingCalib ?? calibFor(prefs.calib, { orientation: recOrientation(), lens: prefs.video.lens }), status: 'recording', createdAt: Date.now() }));
   navigator.storage?.persist?.().catch?.(() => {});
   updateRecUI();
   const st = await storageNow(); if (st.level === 'low') toast(`Low storage: ${freeText(st)}`);
