@@ -4,7 +4,7 @@ import { saveMatch, loadMatch, clearMatch, resumeKind } from './storage.js';
 import { displayModel } from './display.js';
 import { nowPlaying } from './nowplaying.js';
 import { pickTarget, locate, addStar, routePress, starredNowPlaying } from './press-action.js';
-import { startAudio, playClips, onStatus, setVoice } from './audio.js';
+import { startAudio, playClips, onStatus, setVoice, setCallGate } from './audio.js';
 import { VOICE_OPTIONS } from './voices.js';
 import { NAME_OPTIONS, DEFAULT_NAMES, nameLabel, validNames } from './names.js';
 import { loadPrefs, savePrefs } from './prefs.js';
@@ -55,6 +55,13 @@ async function share(text) {
   if (navigator.share) { try { await navigator.share({ text }); } catch (_) { /* cancelled */ } return; }
   try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch (_) { toast(text); }
 }
+// While recording, close the mic for each score call so a Bluetooth speaker plays it. The pause gives iOS
+// time to hand the audio back to the speaker.
+const SPEAKER_SWITCH_MS = 1000;
+setCallGate({
+  before: () => (recorder.pauseMic() ? new Promise(r => setTimeout(r, SPEAKER_SWITCH_MS)) : null),
+  after: () => { if (recorder.active) recorder.resumeMic().then(ok => { if (!ok && recorder.active) toast('Microphone did not come back. Stop and start recording to get sound again'); }, () => {}); },
+});
 const speak = ids => { if (prefs.voice) playClips(ids); };
 function applyTheme() {
   document.documentElement.dataset.theme = prefs.theme;
@@ -360,7 +367,7 @@ function interrupted(reason) {
 recorder.on('interrupt', interrupted);
 
 async function beginRecording() {
-  try { await recorder.start(); }
+  try { await recorder.start(); if (recorder.hasAudio && !recorder.micGate) toast('Speaker fix not available on this phone. A Bluetooth speaker may stay quiet while recording'); }
   catch (e) { recNotice = MESSAGES[e.code] ?? MESSAGES.failed; toast(recNotice); updateRecUI(); return; }
   matchHasVideo = true; recNotice = '';
   const cap = captureFields(recorder.info, VERSION); lowResNote = captureWarning(cap);

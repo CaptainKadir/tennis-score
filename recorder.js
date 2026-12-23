@@ -39,6 +39,46 @@ export function createRecorder(env = {}) {
   const stopLater = env.clearTimeout ?? globalThis.clearTimeout;
   const listeners = { change: [], interrupt: [], chunk: [] };
   const win = env.window ?? globalThis.window;
+  const AC = env.AudioContext ?? globalThis.AudioContext;
+  const MS = env.MediaStream ?? globalThis.MediaStream;
+  // Sound is recorded through a mixer, so the mic can be closed for a score call (iOS drops a Bluetooth speaker
+  // while the mic is open) without stopping the recording. micGen discards a reopen that was overtaken.
+  let ctx = null, mixer = null, source = null, sourceStream = null, micGen = 0;
+  function closeSource() {
+    micGen++;
+    try { source?.disconnect(); } catch (_) { /* already gone */ }
+    source = null;
+    sourceStream?.getAudioTracks().forEach(t => t.stop());
+    sourceStream = null;
+  }
+  // WebKit can leave resume() pending for ever, so never wait on it for long.
+  async function resumeMixer() {
+    let t;
+    await Promise.race([Promise.resolve(ctx.resume()).catch(() => {}), new Promise(r => { t = later(r, 800); })]);
+    stopLater(t);
+  }
+  function openSource(s) { sourceStream = s; source = ctx.createMediaStreamSource(s); source.connect(mixer); }
+  function closeMixer() {
+    if (!mixer) return;
+    closeSource(); mixer = null;
+    try { ctx?.close(); } catch (_) { /* closed */ }
+    ctx = null;
+  }
+  // The stream to hand to MediaRecorder. Falls back to the camera stream (mic recorded directly, never paused).
+  async function mixed(camera) {
+    if (!ctx || !hasMic(camera)) return camera;
+    try {
+      await resumeMixer();
+      if (ctx.state !== 'running') throw new Error('mixer ' + ctx.state);
+      mixer = ctx.createMediaStreamDestination();
+      openSource(new MS(camera.getAudioTracks()));
+      // Constant silence keeps sound frames coming while the mic is closed; without it the sound track has a gap
+      // and drifts out of step with the picture.
+      const hush = ctx.createConstantSource?.();
+      if (hush) { hush.offset.value = 0; hush.connect(mixer); hush.start(); }
+      return new MS([...camera.getVideoTracks(), ...mixer.stream.getAudioTracks()]);
+    } catch (_) { mixer = null; source = null; sourceStream = null; return camera; }
+  }
   let startedAt = 0, seq = 0, previewing = false, pending = [], lastFlush = 0;
   function flush() {
     if (!pending.length) return;
@@ -65,6 +105,7 @@ export function createRecorder(env = {}) {
 
   function release() {
     stopEvery(timer); timer = null;
+    closeMixer();
     doc?.removeEventListener?.('visibilitychange', onVisible);
     win?.removeEventListener?.('pagehide', onHide);
     stream?.getTracks().forEach(t => t.stop());
@@ -123,7 +164,7 @@ export function createRecorder(env = {}) {
     get stream() { return stream; },
     get mime() { return mime; },
     // True when the live stream carries a microphone track: what the recording actually contains.
-    get hasAudio() { return hasMic(stream); },
+    get hasAudio() { return !!mixer || hasMic(stream); },
     get previewing() { return previewing; },
     // Applies to the next recording (or preview). What was actually obtained is in `info` after preview()/start().
     configure(v) { cfg = normalizeVideo(v); },
@@ -152,13 +193,19 @@ export function createRecorder(env = {}) {
       if (mr) return id;
       const fail = code => Object.assign(new Error(MESSAGES[code]), { code });
       if (!supported()) throw fail('unsupported');
-      if ((await freeBytes()) < limits().refuse) throw fail('lowstorage');
-      if (!stream) stream = await acquire();
+      // Made before the first await: iOS only lets audio start from inside the tap.
+      closeMixer();
+      try { ctx = AC ? new AC() : null; ctx?.resume?.()?.catch?.(() => {}); } catch (_) { ctx = null; }
+      try {
+        if ((await freeBytes()) < limits().refuse) throw fail('lowstorage');
+        if (!stream) stream = await acquire();
+      } catch (e) { try { ctx?.close(); } catch (_) { /* closed */ } ctx = null; throw e; }
       previewing = false;
       const audio = hasMic(stream);
       mime = pickMime(MR, audio);
       const opts = { videoBitsPerSecond: bitrateFor(info?.fps ?? cfg.fps) }; if (audio) opts.audioBitsPerSecond = AUDIO_BITRATE;
-      try { mr = mime ? new MR(stream, { mimeType: mime, ...opts }) : new MR(stream); }
+      const input = audio ? await mixed(stream) : stream;
+      try { mr = mime ? new MR(input, { mimeType: mime, ...opts }) : new MR(input); }
       catch (_) { release(); throw fail('failed'); }
       chunks = []; pending = []; bytes = 0; seq = 0; lastFlush = now(); id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       finished = new Promise(r => { onDoneResolve = r; });
@@ -189,6 +236,28 @@ export function createRecorder(env = {}) {
       timer = every(async () => { if ((await freeBytes()) - bytes < limits().stop) interrupt('lowstorage'); }, 10_000);
       emit('change', true);
       return id;
+    },
+
+    get micGate() { return !!mixer; },
+    // Close the mic for a score call. The camera and the recording carry on (that stretch is silent).
+    // Returns false when there is nothing to pause: not recording, no sound, or no mixer.
+    pauseMic() {
+      if (!mr || !mixer) return false;
+      closeSource();
+      return true;
+    },
+    // Reopen the mic after the call. Resolves true when sound is being recorded again.
+    async resumeMic() {
+      if (!mr || !mixer) return false;
+      if (source) return true;
+      const gen = micGen;
+      let s;
+      try { s = await gum({ audio: buildConstraints(cfg, undefined, nav.mediaDevices.getSupportedConstraints?.()).audio, video: false }); }
+      catch (_) { return false; }
+      if (gen !== micGen || !mixer) { s.getTracks().forEach(t => t.stop()); return false; }
+      openSource(s);
+      try { if (ctx.state !== 'running') await resumeMixer(); } catch (_) { /* reported by the clip itself */ }
+      return true;
     },
 
     // Resolves with {id, mime, blob, durationMs, size}, or null if nothing was recording.

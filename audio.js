@@ -16,6 +16,11 @@ let voiceFolder = 'bf_emma';
 
 export function setVoice(id) { voiceFolder = id; }
 
+// While recording, the app closes the mic for each call so a Bluetooth speaker can play it (see recorder.pauseMic).
+// before() may return a promise to wait on before the first clip; after() runs when the call has finished.
+let gate = null;
+export function setCallGate(g) { gate = g; }
+
 function emit(patch) {
   status = { ...status, ...patch };
   for (const cb of listeners) cb(status);
@@ -55,6 +60,7 @@ let callError = false;
 
 function finishCall() {
   playingClip = false;
+  gate?.after();
   if (!callError && status.error) emit({ error: null }); // only a fully clean call clears an error
   if (PLAYBACK_MODE === 'swap') resumeSilence();
 }
@@ -81,7 +87,8 @@ export function playClips(ids) {
   token += 1;
   callError = false;
   queue = [...ids];
-  next(token);
+  const t = token, wait = gate?.before();
+  if (wait) wait.then(() => next(t), () => next(t)); else next(t);
 }
 
 async function acquireWake() {
