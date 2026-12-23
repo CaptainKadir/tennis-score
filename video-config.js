@@ -13,10 +13,11 @@ export function normalizeVideo(v) {
 // Audio is AAC at 128 kbps (about 58 MB/hour on top of the video).
 export const AUDIO_BITRATE = 128_000;
 
-// ~4.5 Mbps at 30 fps (≈2 GB/hour), ~9 Mbps at 60 fps (≈4 GB/hour).
-export const bitrateFor = fps => (fps === 60 ? 9_000_000 : 4_500_000);
+// 10 Mbps at 30 fps (≈4.5 GB/hour), 16 Mbps at 60 fps (≈7 GB/hour). Lower rates pixelated on moving play.
+// Safari treats this as a target; the clip viewer shows what it really delivered.
+export const bitrateFor = fps => (fps === 60 ? 16_000_000 : 10_000_000);
 export const gbPerHour = bps => bps * 3600 / 8 / 1e9;
-export const fpsHint = fps => (fps === 60 ? '60 fps uses about 4 GB/hour' : '');
+export const fpsHint = fps => (fps === 60 ? '60 fps uses about 7 GB/hour' : '');
 
 // Free-space limits scale with bitrate so a 60 fps match gets the same number of minutes of headroom.
 export function thresholds(bps = 4_500_000) {

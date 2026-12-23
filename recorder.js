@@ -1,11 +1,11 @@
-// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 4.5 Mbps ≈ 2 GB/hour, 60 fps ≈ 9 Mbps ≈ 4 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video + mic) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
+// Camera recorder (portrait 1080x1920 or landscape 1920x1080, 30 fps ≈ 10 Mbps ≈ 4.5 GB/hour, 60 fps ≈ 16 Mbps ≈ 7 GB/hour, held in memory until stop; see docs/video-clips-spec.md): getUserMedia (video + mic) + MediaRecorder + Wake Lock. Browser APIs are injected so it can be tested.
 // Sound is always recorded (clips play muted in the app, with sound when saved or shared).
 // The mic is always opened too (echo cancellation, noise suppression and auto gain off); if it is refused
 // the recording carries on without sound and info.micNotice says so.
 import { pickMime } from './recording-timeline.js';
 import { DEFAULT_VIDEO, AUDIO_BITRATE, normalizeVideo, buildConstraints, pickUltraWide, assess, bitrateFor, thresholds } from './video-config.js';
 
-// Free-space limits (stop mid-recording / refuse to start) come from thresholds(bitrate): 60 MB / 150 MB at 4.5 Mbps, doubled at 9 Mbps.
+// Free-space limits (stop mid-recording / refuse to start) come from thresholds(bitrate): 60 MB / 150 MB per 4.5 Mbps of bitrate.
 const START_TIMEOUT = 6000;   // a camera that never delivers frames must not leave the UI stuck on "recording"
 
 export function errorCode(e) {
