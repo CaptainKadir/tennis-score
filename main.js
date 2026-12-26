@@ -1,3 +1,4 @@
+import { createPreviewZoom } from './preview-zoom.js';
 import { newMatch, scorePoint, undoPoint, editMatch, defaultSettings } from './engine.js';
 import { callFor, undoCallFor, repeatCallFor } from './calls.js';
 import { saveMatch, loadMatch, clearMatch, resumeKind } from './storage.js';
@@ -35,6 +36,7 @@ import { isDone } from './video-store.js';
 import { makeEntry, addEntry, loadHistory, deleteEntry, exportHistory, importHistory, formatDuration, summaryText } from './history.js';
 
 const $ = id => document.getElementById(id);
+const previewZoom = createPreviewZoom($('recPreview'));
 let match = null;
 let prefs = loadPrefs(localStorage);
 let lastPts = ['', ''];
@@ -291,6 +293,7 @@ function updateRecUI() {
   $('recLabel').textContent = recorder.active ? `Recording ${t} · Stop` : recNotice ? 'Record again' : 'Record video';
   $('recBtn').setAttribute('aria-label', recorder.active ? 'Stop recording video' : 'Record video of this match');
   $('recPreview').hidden = !recorder.active;
+  if (!recorder.active) previewZoom.close();
   const recShown = recorder.active ? lowResNote : recNotice;
   $('recNote').hidden = !recShown; $('recNote').textContent = recShown;
   $('reviewBtn').hidden = row.hidden || !(recorder.active || matchHasVideo);
